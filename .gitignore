@@ -1,0 +1,26 @@
+﻿# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Private data
+data/raw/
+data/processed/
+docs/client_brief.md
+docs/kickoff_transcript.md
+*.db
+*.sqlite3
+*.log
+# Frontend
+node_modules/
+dist/
+# Editors
+.vscode/
+.idea/
