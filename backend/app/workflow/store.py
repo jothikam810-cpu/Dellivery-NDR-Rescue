@@ -155,14 +155,46 @@ class WorkflowStore:
             row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
             return self._to_case(row) if row else None
 
-    def list_cases(self, state: str | None = None) -> list[Case]:
+    def list_cases(
+        self,
+        state: str | None = None,
+        *,
+        brand: str | None = None,
+        reason_code: str | None = None,
+        language: str | None = None,
+        search: str | None = None,
+        opted_out: bool | None = None,
+        human_takeover: bool | None = None,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[Case]:
+        if offset < 0 or (limit is not None and limit <= 0):
+            raise ValueError("Pagination values must be positive")
+        clauses: list[str] = []
+        params: list[object] = []
+        for column, value in (("state", state), ("brand", brand),
+                              ("reason_code", reason_code), ("language", language)):
+            if value:
+                clauses.append(f"{column} = ?")
+                params.append(value)
+        if search:
+            clauses.append("(ndr_id LIKE ? OR awb LIKE ?)")
+            pattern = f"%{search.strip()}%"
+            params.extend((pattern, pattern))
+        if opted_out is not None:
+            clauses.append("opted_out = ?")
+            params.append(int(opted_out))
+        if human_takeover is not None:
+            clauses.append("human_takeover = ?")
+            params.append(int(human_takeover))
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        pagination = " LIMIT ? OFFSET ?" if limit is not None else ""
+        if limit is not None:
+            params.extend((limit, offset))
         with closing(self._connect()) as db:
-            if state is None:
-                rows = db.execute("SELECT * FROM ndr_cases ORDER BY created_at").fetchall()
-            else:
-                rows = db.execute(
-                    "SELECT * FROM ndr_cases WHERE state = ? ORDER BY created_at", (state,)
-                ).fetchall()
+            rows = db.execute(
+                f"SELECT * FROM ndr_cases{where} ORDER BY created_at, ndr_id{pagination}", params
+            ).fetchall()
             return [self._to_case(row) for row in rows]
 
     def set_language(self, ndr_id: str, language: str) -> Case:

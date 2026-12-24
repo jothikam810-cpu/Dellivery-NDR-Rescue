@@ -24,6 +24,10 @@
     <div class="row">
       <label>Operator token <input id="token" type="password" autocomplete="off"></label>
       <label>State <select id="state"><option value="">All</option><option>open</option><option>escalated</option><option>resolved</option></select></label>
+      <label>Search NDR/AWB <input id="search" type="search" maxlength="120"></label>
+      <label>Brand <input id="brand" maxlength="100"></label>
+      <label>Reason <input id="reason" maxlength="100"></label>
+      <label>Language <select id="language"><option value="">All</option><option>en</option><option>hi</option><option>hinglish</option><option>ta</option></select></label>
       <button id="sync" class="secondary">Sync TMS NDRs</button>
       <button id="refresh">Refresh</button>
     </div>
@@ -90,8 +94,13 @@
     }
     async function refresh() {
       try {
-        const state = document.querySelector('#state').value;
-        const cases = await api(`/api/cases${state ? `?state=${encodeURIComponent(state)}` : ''}`);
+        const params = new URLSearchParams();
+        for (const [key, id] of [['state','state'],['search','search'],['brand','brand'],['reason_code','reason'],['language','language']]) {
+          const value = document.querySelector(`#${id}`).value.trim();
+          if (value) params.set(key, value);
+        }
+        params.set('limit', '100');
+        const cases = await api(`/api/cases?${params.toString()}`);
         const metrics = await api('/api/metrics');
         const jobs = await api('/api/jobs');
         document.querySelector('#metrics').textContent = `Cases ${metrics.case_count} · Open ${metrics.open} · Resolved ${metrics.resolved} · Escalated ${metrics.escalated} · Opted out ${metrics.opted_out} · Pending actions ${metrics.pending_jobs} · Overdue ${metrics.overdue_jobs} · Rescued: not measured`;

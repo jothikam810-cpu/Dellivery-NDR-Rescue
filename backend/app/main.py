@@ -95,12 +95,24 @@ def dashboard():
 @app.get("/api/cases")
 def list_cases(
     state: str | None = Query(default=None),
+    brand: str | None = Query(default=None, max_length=100),
+    reason_code: str | None = Query(default=None, max_length=100),
+    language: str | None = Query(default=None, max_length=20),
+    search: str | None = Query(default=None, max_length=120),
+    opted_out: bool | None = Query(default=None),
+    human_takeover: bool | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     _: None = Depends(require_operator),
     store: WorkflowStore = Depends(get_store),
 ):
     if state is not None and state not in {"open", "resolved", "escalated"}:
         raise HTTPException(status_code=422, detail="Unsupported case state")
-    return [asdict(case) for case in store.list_cases(state)]
+    return [asdict(case) for case in store.list_cases(
+        state, brand=brand, reason_code=reason_code, language=language,
+        search=search, opted_out=opted_out, human_takeover=human_takeover,
+        limit=limit, offset=offset,
+    )]
 
 
 @app.get("/api/cases/{ndr_id}")

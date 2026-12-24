@@ -22,14 +22,23 @@ def test_operations_api_auth_case_list_history_metrics_and_takeover(tmp_path):
         assert cases.status_code == 200
         assert cases.json()[0]["ndr_id"] == "ndr-api-fixture"
 
+        store.ingest_case("ndr-other-brand", "awb-other-brand", "ta", brand="Plum", reason_code="ADDRESS_ISSUE")
+        filtered = client.get(
+            "/api/cases?brand=Plum&reason_code=ADDRESS_ISSUE&language=ta&limit=1",
+            headers=headers,
+        )
+        assert filtered.status_code == 200
+        assert [case["ndr_id"] for case in filtered.json()] == ["ndr-other-brand"]
+        assert client.get("/api/cases?limit=501", headers=headers).status_code == 422
+
         detail = client.get("/api/cases/ndr-api-fixture", headers=headers)
         assert detail.json()["conversation"][0]["direction"] == "inbound"
 
         metrics = client.get("/api/metrics", headers=headers).json()
-        assert metrics["case_count"] == 1
-        assert metrics["open"] == 1
+        assert metrics["case_count"] == 2
+        assert metrics["open"] == 2
         assert metrics["rescued"] is None
-        assert metrics["pending_jobs"] == 1
+        assert metrics["pending_jobs"] == 2
         assert client.get("/api/jobs", headers=headers).json()[0]["kind"] == "outreach"
 
         takeover = client.post("/api/cases/ndr-api-fixture/takeover", headers=headers)

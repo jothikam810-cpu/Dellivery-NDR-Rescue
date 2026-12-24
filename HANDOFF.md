@@ -5,15 +5,16 @@
 - Milestone: M2 continuation per owner; exact original checkpoint number unavailable because the 133-checkpoint tracker is missing. No original checkpoint is marked verified.
 - Eight enhancements: 0/8 verified; tracked separately in `ENHANCEMENTS.md`.
 - Dataset commit `c7f29f7`; polite-close/split commit `775bec4`; reminder/escalation safeguard commit `7c8e545`.
-- Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **122 passed in 3.56s**. No failures or blocked tests.
-- Latest bounded task completed: persistent reminder-before-escalation guard; targeted scheduler suite passes 9 tests and full regression passes.
+- Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **122 passed in 4.03s**. No failures or blocked tests.
+- Latest bounded task completed: authenticated dashboard case search, filters and pagination; targeted API/store suite passes 13 tests and full regression passes.
+- Persistent reminder-before-escalation guard remains verified; targeted scheduler suite passed 9 tests.
 - Completed bounded task: deterministic multilingual explicit-abuse guard, structured `abusive_customer` model intent, STOP precedence, one polite final reply, case closure and human-takeover suppression. The deterministic SHA-256 language/action split is implemented and tested.
 
 ## Verified work and data evidence
 
 - Existing TMS pagination, typed adapters, per-key rate limiting, persistent idempotency, bounded retries, uncertain-write reconciliation and polling/event dedupe are preserved and tested with mocks. No live TMS writes/webhook registration.
 - Read-only sandbox verified one NDR, shipment timeline/status and pincode schema; fixtures are sanitized under `tests/fixtures/`.
-- SQLite workflow store persists case identifiers, language, brand, reason, messages, jobs and minimized audit actions. Authenticated dashboard/API supports case queue, conversation/audit, metrics, takeover and simulated turns.
+- SQLite workflow store persists case identifiers, language, brand, reason, messages, jobs and minimized audit actions. Authenticated dashboard/API supports search by NDR/AWB and filtering by state, brand, reason, language, opt-out and takeover, with bounded pagination, conversation/audit, metrics, takeover and simulated turns.
 - Original raw data remains local/ignored: 2,000 NDR events and 300 labelled conversations. Validation found no malformed JSON, duplicate IDs or top-level type errors. NDR preferred language is absent in 613 records; 21 conversations have zero turns.
 - Import created 2,000 local workflow cases and 2,000 pending simulated outreach jobs. Repeat import: 0 new / 2,000 duplicates / 0 invalid. Only identifiers, language, brand and reason are imported; contact/address/item/conversation text is excluded from import journal/case rows.
 - Pre-close baseline: rules 57.36% (152/265), local Ollama 66.42% (176/265), STOP/no-promise 32/32. These are not held-out scores. After the close action change, rules score is 51.32% (136/265), close_politely 0/20; current 300-record local-agent score not measured. See `EVALUATION.md`.
@@ -30,7 +31,7 @@
 
 ## Exact next task
 
-Continue source-backed mandatory/stretch/bonus requirements. Per-brand tone/action/language configuration has no authoritative brand profile values; build only reusable configuration support and keep profiles unconfigured until sourced. Retain the current post-hoc evaluation caveat and do not claim independent held-out results.
+Implement reusable, validated brand-specific handling configuration only where supported by the client brief; do not invent brand profile values. Add focused tests, run full regression, update documentation and commit. Preserve the post-hoc evaluation caveat; do not claim independent held-out results.
 
 ## Continuation commands (PowerShell)
 

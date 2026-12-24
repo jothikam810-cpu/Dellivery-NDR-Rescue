@@ -8,7 +8,7 @@
 | Original checkpoints remaining | Not established |
 | Original completion percentage | Not calculable |
 | Additional enhancements | 0/8 verified; separate tracker at `ENHANCEMENTS.md` |
-| Latest full regression | 122 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 3.56s) |
+| Latest full regression | 122 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 4.03s) |
 | Current milestone | M2 continuation per owner; exact numbered checkpoint unknown |
 
 ## Source-backed implementation coverage (not checkpoint count)
@@ -22,7 +22,7 @@
 | AI integration | Structured local Ollama agent and deterministic guards/fallback; pre-change full 300-record baseline and current post-hoc 62-record exploratory result are documented; not an independent holdout |
 | Original datasets | 2,000 NDR/300 conversations validated; 2,000 workflow cases and jobs imported; repeat import yields 2,000 duplicates; raw data excluded from Git |
 | Gold outcome evaluation | Pre-change rules 57.36%, local agent 66.42% over 265 mapped labels. Current rules 51.32%; current agent exploratory 61.82% (34/55) on 62-record post-hoc split |
-| Dashboard | Authenticated queue, brand/reason, conversation/audit, metrics and takeover; API covered by TestClient |
+| Dashboard | Authenticated searchable/paginated case queue filtered by state, brand, reason, language, opt-out and takeover; conversation/audit, metrics and takeover; API covered by TestClient |
 | Production/deployment targets | Not production-verified; no RTO, rescue, reattempt success, business latency or cost claims |
 | Webhook/live messaging | Auth/event schema undocumented; live messaging provider unavailable; adapters/local simulated channel only |
 
@@ -30,7 +30,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Result: **122 passed in 3.56s**. Includes explicit abuse classification, STOP precedence, localized final message, persistent case closure, human takeover suppression, reminder/escalation failure ordering, deterministic split, dataset import/privacy and prior TMS/workflow regression.
+Result: **122 passed in 4.03s**. Includes dashboard filters/search/pagination, explicit abuse classification, STOP precedence, localized final message, persistent case closure, human takeover suppression, reminder/escalation failure ordering, deterministic split, dataset import/privacy and prior TMS/workflow regression.
 
 Dataset quality, aggregate outcomes and model-version boundaries are documented in `EVALUATION.md`. Raw sources and runtime SQLite files remain ignored.
 
