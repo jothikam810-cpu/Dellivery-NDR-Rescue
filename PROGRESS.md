@@ -1,36 +1,38 @@
-# Original checkpoint tracker
+# Original checkpoint tracker status
 
-**Status: blocked pending authoritative source.** The full 133-checkpoint tracker and evidence of the current M2 checkpoint are absent. No checkpoint rows have been reconstructed from the summary in `docs/discovery.md`; therefore no completion percentage can be calculated honestly.
+**Blocked pending source:** the exact original 133-checkpoint tracker has not been supplied. No original checkpoint IDs have been invented or marked complete. Original completion percentage is not calculable. Continue source-backed work in `REQUIREMENTS.md`; reconcile every original checkpoint once the tracker is recovered.
 
-| Measure | Current status |
+| Measure | Evidence-based status |
 |---|---|
-| Original checkpoints verified complete | Not established |
+| Original checkpoints verified complete | Not established; tracker unavailable |
 | Original checkpoints remaining | Not established |
-| Completion percentage | Not calculable |
-| Tests passed | 112 current permanent tests, including sanitized importer/evaluation unit tests |
-| Tests failed | 0 on the latest complete run |
-| Tests blocked | No local tests blocked or failed. Production TMS retrieval metrics remain unreproduced; webhook authentication/event payload schema and event-ID extraction remain undocumented. |
-| Current milestone/checkpoint | Not established; user identifies M2 as continuation milestone, exact checkpoint unavailable |
+| Original completion percentage | Not calculable |
+| Additional enhancements | 0/8 verified; separate tracker at `ENHANCEMENTS.md` |
+| Latest full regression | 119 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 3.57s) |
+| Current milestone | M2 continuation per owner; exact numbered checkpoint unknown |
 
-Populate the original 133 entries verbatim from the supplied authoritative tracker, then reconcile each against implementation and test evidence. Keep innovation features in `ENHANCEMENTS.md`.
+## Source-backed implementation coverage (not checkpoint count)
+
+| Requirement area | Current evidence/status |
+|---|---|
+| TMS reads/writes, pagination, rate limit, retries and persistent idempotency | Implemented and unit-tested with mocked HTTP; one NDR/shipment/pincode schema set verified read-only in sandbox; no live writes |
+| Event ingestion and persistence | SQLite event journal, polling fallback, shared dedupe, cases/conversations/jobs and leases implemented; restart/dedupe tests pass |
+| Customer resolution journey | Local simulated outreach, inbound turns, policy handling, human takeover, STOP, localized polite close and dashboard state implemented; no real messages |
+| AI integration | Structured local Ollama agent and deterministic guards/fallback; pre-change full 300-record baseline and current post-hoc 62-record exploratory result are documented; not an independent holdout |
+| Original datasets | 2,000 NDR/300 conversations validated; 2,000 workflow cases and jobs imported; repeat import yields 2,000 duplicates; raw data excluded from Git |
+| Gold outcome evaluation | Pre-change rules 57.36%, local agent 66.42% over 265 mapped labels. Current rules 51.32%; current agent exploratory 61.82% (34/55) on 62-record post-hoc split |
+| Dashboard | Authenticated queue, brand/reason, conversation/audit, metrics and takeover; API covered by TestClient |
+| Production/deployment targets | Not production-verified; no RTO, rescue, reattempt success, business latency or cost claims |
+| Webhook/live messaging | Auth/event schema undocumented; live messaging provider unavailable; adapters/local simulated channel only |
 
 ## Latest test evidence
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
-Result: **112 passed in 3.18s**. Targeted scheduler regression: `tests/unit/test_workflow_scheduler.py -q` -> **6 passed in 1.63s**. Coverage includes TMS adapters, persistent idempotency, event deduplication, workflow protections, AI-provider fallback, dataset import privacy, gold evaluation and a simulated local journey. Read-only TMS checks confirmed event, shipment, and pincode shapes. Original checkpoint completion remains unnumbered because the tracker is missing. Historical TMS full-retrieval metrics remain unverified; webhook authentication/schema and live messaging remain blocked.
 
-## M2 component work status (not original checkpoint numbering)
+Result: **119 passed in 3.57s**. Includes explicit abuse classification, STOP precedence, localized final message, persistent case closure, human takeover suppression, deterministic stratified split, dataset import/privacy and prior TMS/workflow regression.
 
-| Component | Local status |
-|---|---|
-| Saved API docs read and request paths/bodies mapped | Implemented and unit-tested from local docs |
-| Typed requests and response validation | Implemented; NDR page/event, shipment status/timeline entries, and pincode validity/serviceability adapters validated against sanitized read-only observations |
-| Persistent `Idempotency-Key` writes | Implemented for all documented POST routes; mocked retries and duplicate suppression tested |
-| IST re-attempt dates/slots | Implemented and boundary-tested |
-| Address correction and pincode check | Implemented; exact observed pincode response validated and address POST requires matching, valid, serviceable pincode |
-| Prepaid, RTO, STOP opt-out | Implemented and mocked-tested |
-| Lost response | Same-key bounded retries, shipment status/timeline read, unresolved escalation; mocked-tested |
-| Webhook/polling | Durable shared event deduplication and paginated polling consumer; adapter must provide verified event ID; no live webhook registration |
-| Persistent workflow and operations surface | Local SQLite case/conversation state, authenticated case APIs, metrics, and human takeover dashboard implemented and tested |
-| Intent and customer response | Local structured Ollama provider with Pydantic output and deterministic policy/rules fallback; synthetic smoke only, not gold-label evaluation. Safe simulated responses only; no live messaging provider. |
-| Original pilot datasets | Validated 2,000 NDR/300 labelled conversations; imported 2,000 cases/jobs (repeat import 2,000 duplicates); rules accuracy 57.36%, local Ollama agent 66.42% across 265 mapped labels; STOP/no-promise 32/32. See `EVALUATION.md`. |
+Dataset quality, aggregate outcomes and model-version boundaries are documented in `EVALUATION.md`. Raw sources and runtime SQLite files remain ignored.
+
+## Next task
+
+Create a reproducible development/held-out split for the 300 labelled conversations. Improve Hindi and close_politely behavior using development data only, evaluate the current local model on held-out data, and rerun regression. Do not mark any original checkpoint without the authoritative tracker.

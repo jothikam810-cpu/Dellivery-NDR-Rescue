@@ -28,6 +28,7 @@ Available project sources are [`docs/source/client_brief.md`](docs/source/client
 - For STOP, call the TMS opt-out endpoint and never message the customer again.
 - COD may be converted to prepaid using the TMS payment link. Do not promise discounts, refunds, or free delivery.
 - If a customer insists they did not order or refuses, mark RTO and close politely; do not argue.
+- For explicit abusive language, send one brief localized polite closing and end automated handling; STOP still suppresses the final reply, and an active human takeover suppresses all automated replies.
 - Non-response gets one reminder, then human escalation.
 - The pilot pack README describes `ndr_events.jsonl` (2,000 events) and `sample_conversations.jsonl` (300 conversations); both are now available under ignored `data/raw/` and validated locally.
 
@@ -63,7 +64,8 @@ These are client targets, not measured project outcomes. Discovery also lists op
 
 - The local validator found 2,000 NDR records and 300 conversations with zero malformed JSON, duplicate IDs, or top-level schema errors. NDR preferred language is absent on 613 records; 21 conversations have no customer turns. See the full aggregate quality profile in `docs/DATASETS.md`.
 - All 2,000 NDR cases have been imported into the local persistent workflow DB with 2,000 pending simulated outreach jobs. A repeat import produced 2,000 duplicates and zero new cases. Raw files and runtime databases are ignored by Git.
-- Aggregate outcome evaluation is implemented. The current rules baseline scores 57.36% on 265 mapped gold action labels; 35 labels require a richer multi-dimensional outcome model. This is not held-out or production evidence.
+- Aggregate outcome evaluation is implemented. Pre-close rules baseline scored 57.36% on 265 mapped gold action labels; current post-close rules score is 51.32%. The current local agent scored 61.82% on a post-hoc 62-record partition (55 mapped labels), which is exploratory rather than independent held-out evidence. Thirty-five labels require a richer multi-dimensional outcome model. None of these are production outcome results.
+- Explicit abusive-customer closure is implemented with a multilingual deterministic guard and a structured model intent; STOP and human-takeover precedence are covered by automated tests. Current full-agent accuracy after this change is pending.
 - Per-brand policies, live customer messages, and production rescue outcomes remain unverified; exact checkpoint reconciliation remains blocked by the unavailable source tracker.
 
 ## Blocked reconciliation

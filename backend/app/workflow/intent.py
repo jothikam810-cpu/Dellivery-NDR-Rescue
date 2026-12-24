@@ -18,6 +18,7 @@ class Intent(StrEnum):
     RESCHEDULE = "reschedule"
     PREPAID = "prepaid_conversion"
     HUMAN = "human_request"
+    ABUSIVE = "abusive_customer"
     UNKNOWN = "unknown"
 
 
@@ -28,6 +29,7 @@ class Action(StrEnum):
     SCHEDULE_REATTEMPT = "schedule_reattempt"
     CONVERT_PREPAID = "convert_prepaid"
     ESCALATE = "escalate"
+    CLOSE_POLITELY = "close_politely"
     NO_ACTION = "no_action"
 
 
@@ -56,6 +58,10 @@ _RESCHEDULE = ("tomorrow", "deliver later", "come later", "reschedule", "another
 _PREPAID = ("pay online", "prepaid", "online payment", "காசு இல்லை", "cash nahi", "cash nahin")
 _HUMAN = ("human", "agent", "call me", "manager", "மனிதர்", "इंसान")
 _FRUSTRATED = ("angry", "useless", "idiot", "terrible", "போங்க", "बकवास")
+_ABUSIVE = (
+    "fuck off", "shut up", "you idiot", "idiot", "moron", "bastard", "you are stupid", "stupid",
+    "fucker", "बेवकूफ", "मूर्ख", "कमीने", "முட்டாள்",
+)
 
 
 def _contains_any(text: str, phrases: tuple[str, ...]) -> bool:
@@ -69,7 +75,7 @@ def detect_language(text: str) -> str:
     if re.search(r"[\u0900-\u097F]", text):
         return "hi"
     lowered = text.casefold()
-    if any(word in lowered for word in ("nahi", "nahin", "kal", "haan", "bhai", "mat")):
+    if re.search(r"\b(?:nahi|nahin|kal|haan|bhai|mat|hai|aap|tum|tu)\b", lowered):
         return "hinglish"
     return "en"
 
@@ -89,7 +95,14 @@ def classify_intent(text: str) -> IntentResult:
     ):
         if _contains_any(text, phrases):
             return IntentResult(intent, language, 0.9, frustrated)
+    if is_abusive_message(text):
+        return IntentResult(Intent.ABUSIVE, language, 0.95, frustrated)
     return IntentResult(Intent.UNKNOWN, language, 0.0, frustrated)
+
+
+def is_abusive_message(text: str) -> bool:
+    """Recognize explicit insults while leaving general frustration to escalation."""
+    return _contains_any(text, _ABUSIVE)
 
 
 def decide_action(
@@ -98,11 +111,14 @@ def decide_action(
     opted_out: bool = False,
     human_takeover: bool = False,
     confirmed: bool = False,
+    abusive: bool = False,
 ) -> PolicyDecision:
     if result.intent is Intent.STOP:
         return PolicyDecision(Action.OPT_OUT, False, "Customer requested opt-out")
     if opted_out:
         return PolicyDecision(Action.NO_ACTION, False, "Opt-out suppresses automated action")
+    if abusive:
+        return PolicyDecision(Action.CLOSE_POLITELY, False, "Explicit abuse; send one polite closing and end automation")
     if human_takeover or result.frustrated or result.intent is Intent.HUMAN:
         return PolicyDecision(Action.ESCALATE, False, "Human review required")
     mapping = {
@@ -110,6 +126,7 @@ def decide_action(
         Intent.ADDRESS_CORRECTION: Action.CORRECT_ADDRESS,
         Intent.RESCHEDULE: Action.SCHEDULE_REATTEMPT,
         Intent.PREPAID: Action.CONVERT_PREPAID,
+        Intent.ABUSIVE: Action.CLOSE_POLITELY,
     }
     action = mapping.get(result.intent, Action.NO_ACTION)
     if action is Action.NO_ACTION:

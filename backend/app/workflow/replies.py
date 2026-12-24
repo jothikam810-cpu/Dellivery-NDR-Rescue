@@ -14,6 +14,18 @@ class ReplyDraft:
     outbound_suppressed: bool
 
 
+_POLITE_CLOSE = {
+    "en": "I’m sorry this has been frustrating. I’ll end this chat now. Please contact support again if you need help.",
+    "hi": "आपको परेशानी हुई, इसके लिए खेद है। मैं अभी यह बातचीत समाप्त कर रहा हूँ। मदद चाहिए तो सहायता टीम से संपर्क करें।",
+    "hinglish": "Sorry, aapko frustration hua. Main abhi ye chat yahin end kar raha hoon. Zaroorat ho to support se contact kar sakte hain.",
+    "ta": "இந்த அனுபவம் உங்களுக்கு சிரமமாக இருந்ததற்கு மன்னிக்கவும். இந்த உரையாடலை இப்போது முடிக்கிறேன். உதவி தேவைப்பட்டால் ஆதரவு குழுவைத் தொடர்புகொள்ளுங்கள்.",
+}
+
+
+def polite_close_reply(language: str) -> str:
+    return _POLITE_CLOSE.get(language, _POLITE_CLOSE["en"])
+
+
 _TEMPLATES = {
     "en": {
         Intent.UNKNOWN: "I can help with your delivery. Would you like to reschedule, correct the address, or change the payment method?",

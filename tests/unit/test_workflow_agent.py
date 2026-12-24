@@ -81,3 +81,27 @@ def test_invalid_provider_output_uses_deterministic_fallback():
 
     assert result.action is Action.OPT_OUT
     assert result.response is None
+
+
+@pytest.mark.parametrize(
+    ("message", "language"),
+    [("You are an idiot", "en"), ("तुम बेवकूफ हो", "hi"), ("நீ முட்டாள்", "ta")],
+)
+def test_explicit_abuse_gets_one_polite_close_in_customer_language(message, language):
+    agent = NdrAgent(StubProvider(output(Intent.UNKNOWN, "generic response")))
+
+    result = agent.interpret(message)
+
+    assert result.action is Action.CLOSE_POLITELY
+    assert result.language == language
+    assert result.response
+    assert "generic response" not in result.response
+
+
+def test_stop_takes_precedence_over_abusive_language():
+    agent = NdrAgent(StubProvider(output(Intent.STOP, "do not reply")))
+
+    result = agent.interpret("STOP, you idiot")
+
+    assert result.action is Action.OPT_OUT
+    assert result.response is None

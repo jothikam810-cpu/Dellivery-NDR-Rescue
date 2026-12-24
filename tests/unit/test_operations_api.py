@@ -116,6 +116,46 @@ def test_simulated_stop_turn_persists_optout_and_sends_no_reply(tmp_path):
         app.dependency_overrides.clear()
 
 
+def test_abusive_customer_gets_one_polite_close_then_case_resolves(tmp_path):
+    store = WorkflowStore(tmp_path / "api-abuse.sqlite3")
+    store.ingest_case("ndr-abuse", "awb-abuse", "hi")
+    app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[get_agent] = lambda: NdrAgent(StubProvider())
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer test-placeholder-ops-token"}
+    try:
+        result = client.post(
+            "/api/cases/ndr-abuse/simulate-turn", headers=headers,
+            json={"text": "तुम बेवकूफ हो"},
+        ).json()
+        assert result["action"] == "close_politely"
+        assert store.get_case("ndr-abuse").state == "resolved"
+        conversation = store.conversation("ndr-abuse")
+        assert [entry["direction"] for entry in conversation] == ["inbound", "outbound"]
+        assert "बातचीत समाप्त" in conversation[-1]["body"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_human_takeover_suppresses_automated_close_reply(tmp_path):
+    store = WorkflowStore(tmp_path / "api-abuse-takeover.sqlite3")
+    store.ingest_case("ndr-abuse-human", "awb-abuse-human", "en")
+    store.set_human_takeover("ndr-abuse-human", True)
+    app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[get_agent] = lambda: NdrAgent(StubProvider())
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer test-placeholder-ops-token"}
+    try:
+        client.post(
+            "/api/cases/ndr-abuse-human/simulate-turn", headers=headers,
+            json={"text": "You are an idiot"},
+        )
+        assert store.get_case("ndr-abuse-human").state == "open"
+        assert [entry["direction"] for entry in store.conversation("ndr-abuse-human")] == ["inbound"]
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_read_only_tms_sync_creates_cases_and_deduplicates(monkeypatch, tmp_path):
     import json
     from pathlib import Path

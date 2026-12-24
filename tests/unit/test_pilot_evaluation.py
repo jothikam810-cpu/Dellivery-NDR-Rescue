@@ -1,6 +1,11 @@
 import json
 
-from backend.app.evaluation.pilot import evaluate_conversations, import_ndr_dataset, validate_dataset
+from backend.app.evaluation.pilot import (
+    conversation_partition,
+    evaluate_conversations,
+    import_ndr_dataset,
+    validate_dataset,
+)
 from backend.app.integrations.tms.idempotency import IdempotencyJournal
 from backend.app.workflow.store import WorkflowStore
 
@@ -61,3 +66,29 @@ def test_gold_action_evaluation_reports_only_supported_labeled_subset(tmp_path):
     assert result["unmapped_gold_actions"] == 1
     assert result["outcome_accuracy"] == 1.0
     assert result["policy_compliance"] == 1.0
+
+
+def test_conversation_split_is_stable_disjoint_and_stratified(tmp_path):
+    path = tmp_path / "split.jsonl"
+    rows = []
+    for language in ("en", "ta"):
+        for action in ("rto", "reattempt"):
+            for index in range(10):
+                rows.append({
+                    "conversation_id": f"private-id-{language}-{action}-{index}",
+                    "language": language,
+                    "customer_turns": ["synthetic message"],
+                    "gold": {"action": action},
+                })
+    write_jsonl(path, rows)
+
+    dev = conversation_partition(path, split="development")
+    heldout = conversation_partition(path, split="heldout")
+    heldout_again = conversation_partition(path, split="heldout")
+    dev_ids = {row["conversation_id"] for row in dev}
+    heldout_ids = {row["conversation_id"] for row in heldout}
+
+    assert len(dev) == 32 and len(heldout) == 8
+    assert not dev_ids & heldout_ids
+    assert heldout_ids == {row["conversation_id"] for row in heldout_again}
+    assert {row["gold"]["action"] for row in heldout} == {"rto", "reattempt"}

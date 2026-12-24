@@ -172,10 +172,14 @@ def simulate_customer_turn(
     result = agent.interpret(turn.text, context)
     if result.intent.value == "stop":
         store.set_opt_out(ndr_id)
+    elif case.human_takeover:
+        pass
     elif result.action.value == "escalate":
         store.set_state(ndr_id, "escalated")
-    elif not case.human_takeover and result.response:
+    elif result.response:
         store.append_message(ndr_id, "outbound", result.response, result.language)
+        if result.action.value == "close_politely":
+            store.set_state(ndr_id, "resolved")
     return {**result.model_dump(mode="json"), "channel": "simulated", "tms_action_executed": False}
 
 

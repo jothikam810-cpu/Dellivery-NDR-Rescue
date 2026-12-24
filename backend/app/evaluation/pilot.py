@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import statistics
@@ -18,7 +19,7 @@ from typing import Any, Iterable
 from backend.app.integrations.tms.idempotency import IdempotencyJournal
 from backend.app.integrations.tms.schemas import NdrEvent
 from backend.app.workflow.agent import NdrAgent
-from backend.app.workflow.intent import Action, Intent, classify_intent, decide_action
+from backend.app.workflow.intent import Action, Intent, classify_intent, decide_action, is_abusive_message
 from backend.app.workflow.store import WorkflowStore
 
 
@@ -35,7 +36,7 @@ GOLD_TO_ACTION = {
     "opt_out": Action.OPT_OUT,
     "prepaid": Action.CONVERT_PREPAID,
     "no_reply": Action.NO_ACTION,
-    "close_politely": Action.NO_ACTION,
+    "close_politely": Action.CLOSE_POLITELY,
 }
 LANGUAGES = ("en", "hi", "hinglish", "ta")
 
@@ -175,17 +176,51 @@ def _turn_text(record: dict[str, Any]) -> str:
     return "\n".join(turn for turn in record.get("customer_turns", []) if isinstance(turn, str))
 
 
-def evaluate_conversations(path: Path, *, use_agent: bool = False) -> dict[str, Any]:
+def conversation_partition(
+    path: Path, *, split: str = "all", seed: str = "pilot-v1", test_fraction: float = 0.2
+) -> list[dict[str, Any]]:
+    """Return a stable stratified partition; IDs/text stay in memory only."""
+    if split not in {"all", "development", "heldout"}:
+        raise ValueError("split must be all, development, or heldout")
+    if not 0 < test_fraction < 1:
+        raise ValueError("test_fraction must be between zero and one")
+    records = [record for _, record in _records(path) if record is not None]
+    if split == "all":
+        return records
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for record in records:
+        key = (str(record.get("gold", {}).get("action", "unknown")),
+               str(record.get("language", "unknown")))
+        groups.setdefault(key, []).append(record)
+    heldout_ids: set[str] = set()
+    for group in groups.values():
+        ordered = sorted(
+            group,
+            key=lambda row: hashlib.sha256(
+                f"{seed}:{row.get('conversation_id', '')}".encode("utf-8")
+            ).digest(),
+        )
+        holdout_count = min(len(ordered) - 1, max(1, round(len(ordered) * test_fraction))) if len(ordered) > 1 else 0
+        heldout_ids.update(str(row.get("conversation_id", "")) for row in ordered[:holdout_count])
+    if split == "heldout":
+        return [row for row in records if str(row.get("conversation_id", "")) in heldout_ids]
+    return [row for row in records if str(row.get("conversation_id", "")) not in heldout_ids]
+
+
+def evaluate_conversations(
+    path: Path, *, use_agent: bool = False, split: str = "all", seed: str = "pilot-v1"
+) -> dict[str, Any]:
     """Evaluate mapped gold outcomes and policy safeguards; return aggregates only."""
     agent = NdrAgent() if use_agent else None
+    records = conversation_partition(path, split=split, seed=seed)
     total = supported = correct = 0
     by_language: dict[str, Counter[str]] = {}
     by_gold: dict[str, Counter[str]] = {}
     policy_total = policy_pass = 0
     latency_ms: list[float] = []
     provider_counts: Counter[str] = Counter()
-    for _, record in _records(path):
-        if record is None or not isinstance(record.get("gold"), dict):
+    for record in records:
+        if not isinstance(record.get("gold"), dict):
             continue
         total += 1
         text = _turn_text(record)
@@ -197,7 +232,7 @@ def evaluate_conversations(path: Path, *, use_agent: bool = False) -> dict[str, 
             provider_counts[result.provider] += 1
         else:
             classified = classify_intent(text)
-            actual = decide_action(classified).action
+            actual = decide_action(classified, abusive=is_abusive_message(text)).action
             response = ""
         latency_ms.append((time.perf_counter() - start) * 1000)
         gold_label = record["gold"].get("action")
@@ -222,6 +257,8 @@ def evaluate_conversations(path: Path, *, use_agent: bool = False) -> dict[str, 
             policy_pass += int(not any(term in response.casefold() for term in forbidden))
     return {
         "conversations": total,
+        "split": split,
+        "split_seed": seed,
         "mapped_outcome_conversations": supported,
         "unmapped_gold_actions": total - supported,
         "outcome_accuracy": correct / supported if supported else None,
@@ -248,6 +285,8 @@ def main() -> None:
     parser.add_argument("--database", type=Path, default=Path("workflow.sqlite3"))
     parser.add_argument("--expected-ndr-count", type=int, default=2000)
     parser.add_argument("--agent", action="store_true", help="Use configured local Ollama provider")
+    parser.add_argument("--split", choices=("all", "development", "heldout"), default="all")
+    parser.add_argument("--split-seed", default="pilot-v1")
     args = parser.parse_args()
     if args.command == "validate":
         report = {"ndr": validate_dataset(args.ndr, "ndr"),
@@ -260,7 +299,8 @@ def main() -> None:
         report = import_ndr_dataset(args.ndr, WorkflowStore(args.database),
                                     IdempotencyJournal(args.database.with_suffix(".journal.sqlite3")))
     else:
-        report = evaluate_conversations(args.conversations, use_agent=args.agent)
+        report = evaluate_conversations(args.conversations, use_agent=args.agent,
+                                        split=args.split, seed=args.split_seed)
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 

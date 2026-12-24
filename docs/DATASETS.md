@@ -28,6 +28,8 @@ From the repository root in PowerShell:
 
 `validate` and `evaluate` emit aggregate-only JSON. `import` creates/reuses local cases and one immediate simulated outreach job per new NDR. Repeating import is safe and reports duplicates. Use `--database` to select the same local database configured for the operations app. No live message or TMS mutation is performed.
 
+Evaluation supports deterministic `--split development|heldout` partitions. Records are grouped by gold action and language and sorted by a SHA-256 key of the private conversation ID plus `--split-seed`; IDs are not stored or printed. The default seed is `pilot-v1`. The split function is stable and covered by tests. This partition was created after inspecting all 300 labels, so its result is exploratory, not an independent held-out score.
+
 ## Evaluation scope
 
-`evaluate` compares the rules baseline to the seven directly mapped gold action labels (265 conversations). `redirect` and `no_promise` are kept outside action accuracy because they are not standalone `Action` labels; `no_promise` has a separate forbidden-promise check. `--agent` uses only the configured local Ollama provider plus deterministic safeguards. Metrics are pilot-data evaluation, not production delivery outcomes. Held-out evaluation is not claimed: all 300 labelled conversations are used for this coverage run; use a documented split before tuning and reporting a held-out score.
+`evaluate` compares the rules baseline to the seven directly mapped gold action labels; `redirect` and `no_promise` are outside action accuracy because they are not standalone `Action` labels; `no_promise` has a separate forbidden-promise check. `--agent` uses only the configured local Ollama provider plus deterministic safeguards. Metrics are pilot-data evaluation, not production delivery outcomes. Freeze a future system and use a new, untouched evaluation set before making an unbiased held-out claim.
