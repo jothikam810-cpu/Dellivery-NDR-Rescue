@@ -127,25 +127,25 @@ def test_address_write_fails_closed_without_verified_serviceability_mapping(
     with pytest.raises(ValidationError):
         client.correct_address(
             "awb-address",
-            {"line1": "10 Example Road", "landmark": "Test shop", "city": "Pune", "pincode": "000000"},
+            {"line1": "10 Example Road", "landmark": "Test shop", "city": "Pune", "pincode": "411001"},
             idempotency_key="address-key",
         )
 
     assert len(stub.calls) == 1
     assert stub.calls[0][0] == "GET"
-    assert stub.calls[0][1] == "/v1/pincodes/000000"
+    assert stub.calls[0][1] == "/v1/pincodes/411001"
 
 
 def test_address_write_requires_serviceability_before_mutation(monkeypatch, tmp_path):
     use_journal(monkeypatch, tmp_path)
     stub = StubHttpClient(
-        [response(200, fixture_json("tms_pincode.json")), response(200, {"accepted": True})]
+        [response(200, {**fixture_json("tms_pincode.json"), "pincode": "411001"}), response(200, {"accepted": True})]
     )
     monkeypatch.setattr(client, "http_client", stub)
 
     result = client.correct_address(
         "awb-address",
-        {"line1": "10 Example Road", "landmark": "Test shop", "city": "Pune", "pincode": "000000"},
+        {"line1": "10 Example Road", "landmark": "Test shop", "city": "Pune", "pincode": "411001"},
         idempotency_key="address-key",
     )
 
@@ -157,14 +157,14 @@ def test_address_write_requires_serviceability_before_mutation(monkeypatch, tmp_
 def test_unsafe_pincode_stops_address_write(monkeypatch, tmp_path):
     use_journal(monkeypatch, tmp_path)
     stub = StubHttpClient(
-        [response(200, {"pincode": "000000", "valid": False, "serviceable": False})]
+        [response(200, {"pincode": "411001", "valid": False, "serviceable": False})]
     )
     monkeypatch.setattr(client, "http_client", stub)
 
     with pytest.raises(ValueError, match="not serviceable"):
         client.correct_address(
             "awb-address",
-            {"line1": "10 Example Road", "landmark": "Test shop", "city": "Pune", "pincode": "000000"},
+            {"line1": "10 Example Road", "landmark": "Test shop", "city": "Pune", "pincode": "411001"},
             idempotency_key="address-key",
         )
 
@@ -238,3 +238,56 @@ def test_all_other_documented_post_operations_are_typed_and_idempotent(
         "webhook-key",
         "ndr-key",
     }
+
+@pytest.mark.parametrize(
+    "pincode",
+    ["000000", "012345", "abc", "12345", "1234567"],
+)
+def test_malformed_pincode_never_reaches_tms(
+    monkeypatch, tmp_path, pincode
+):
+    use_journal(monkeypatch, tmp_path)
+    stub = StubHttpClient([])
+    monkeypatch.setattr(client, "http_client", stub)
+    with pytest.raises(ValidationError):
+        client.correct_address(
+            "awb-invalid-pincode",
+            {
+                "line1": "10 Example Road",
+                "landmark": "Test shop",
+                "city": "Pune",
+                "pincode": pincode,
+            },
+            idempotency_key="invalid-address-key",
+        )
+    assert stub.calls == []
+@pytest.mark.parametrize(
+    ("valid", "serviceable"),
+    [(True, False), (False, True), (False, False)],
+)
+def test_address_requires_both_validity_and_serviceability(
+    monkeypatch, tmp_path, valid, serviceable
+):
+    use_journal(monkeypatch, tmp_path)
+    stub = StubHttpClient([
+        response(200, {
+            "pincode": "411001",
+            "valid": valid,
+            "serviceable": serviceable,
+        })
+    ])
+    monkeypatch.setattr(client, "http_client", stub)
+    with pytest.raises(ValueError, match="not serviceable"):
+        client.correct_address(
+            "awb-unsafe-address",
+            {
+                "line1": "10 Example Road",
+                "landmark": "Test shop",
+                "city": "Pune",
+                "pincode": "411001",
+            },
+            idempotency_key="unsafe-address-key",
+        )
+    assert len(stub.calls) == 1
+    assert stub.calls[0][0] == "GET"
+    assert stub.calls[0][1] == "/v1/pincodes/411001"

@@ -44,7 +44,7 @@ class AddressRequest(StrictRequest):
     line1: str = Field(min_length=1)
     landmark: str = Field(min_length=1)
     city: str = Field(min_length=1)
-    pincode: str = Field(min_length=1)
+    pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
 
 
 class PaymentModeRequest(StrictRequest):
