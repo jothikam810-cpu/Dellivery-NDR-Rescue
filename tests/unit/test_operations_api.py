@@ -29,6 +29,10 @@ def test_operations_api_auth_case_list_history_metrics_and_takeover(tmp_path):
         )
         assert filtered.status_code == 200
         assert [case["ndr_id"] for case in filtered.json()] == ["ndr-other-brand"]
+        page = client.get("/api/cases?limit=1&offset=1", headers=headers)
+        assert page.status_code == 200
+        assert len(page.json()) == 1
+        assert page.json()[0]["ndr_id"] != cases.json()[0]["ndr_id"]
         assert client.get("/api/cases?limit=501", headers=headers).status_code == 422
 
         detail = client.get("/api/cases/ndr-api-fixture", headers=headers)

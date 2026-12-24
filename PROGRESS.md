@@ -8,7 +8,7 @@
 | Original checkpoints remaining | Not established |
 | Original completion percentage | Not calculable |
 | Additional enhancements | 0/8 verified; separate tracker at `ENHANCEMENTS.md` |
-| Latest full regression | 122 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 4.03s) |
+| Latest full regression | 122 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 4.21s) |
 | Current milestone | M2 continuation per owner; exact numbered checkpoint unknown |
 
 ## Source-backed implementation coverage (not checkpoint count)
@@ -30,7 +30,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Result: **122 passed in 4.03s**. Includes dashboard filters/search/pagination, explicit abuse classification, STOP precedence, localized final message, persistent case closure, human takeover suppression, reminder/escalation failure ordering, deterministic split, dataset import/privacy and prior TMS/workflow regression.
+Result: **122 passed in 4.21s**. Includes dashboard filters/search/pagination, explicit abuse classification, STOP precedence, localized final message, persistent case closure, human takeover suppression, reminder/escalation failure ordering, deterministic split, dataset import/privacy and prior TMS/workflow regression.
 
 Dataset quality, aggregate outcomes and model-version boundaries are documented in `EVALUATION.md`. Raw sources and runtime SQLite files remain ignored.
 

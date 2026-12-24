@@ -5,8 +5,8 @@
 - Milestone: M2 continuation per owner; exact original checkpoint number unavailable because the 133-checkpoint tracker is missing. No original checkpoint is marked verified.
 - Eight enhancements: 0/8 verified; tracked separately in `ENHANCEMENTS.md`.
 - Dataset commit `c7f29f7`; polite-close/split commit `775bec4`; reminder/escalation safeguard commit `7c8e545`.
-- Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **122 passed in 4.03s**. No failures or blocked tests.
-- Latest bounded task completed: authenticated dashboard case search, filters and pagination; targeted API/store suite passes 13 tests and full regression passes.
+- Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **122 passed in 4.21s**. No failures or blocked tests.
+- Latest bounded task completed: dashboard case search, filters and usable previous/next pagination; targeted API suite passes 8 tests and full regression passes.
 - Persistent reminder-before-escalation guard remains verified; targeted scheduler suite passed 9 tests.
 - Completed bounded task: deterministic multilingual explicit-abuse guard, structured `abusive_customer` model intent, STOP precedence, one polite final reply, case closure and human-takeover suppression. The deterministic SHA-256 language/action split is implemented and tested.
 
@@ -31,7 +31,7 @@
 
 ## Exact next task
 
-Implement reusable, validated brand-specific handling configuration only where supported by the client brief; do not invent brand profile values. Add focused tests, run full regression, update documentation and commit. Preserve the post-hoc evaluation caveat; do not claim independent held-out results.
+Add automated dashboard rendering/interaction coverage only if the existing test stack supports a browser-free check; otherwise continue with business-policy and workflow requirements backed by the brief. Per-brand tone profiles remain unconfigured because no authoritative values are supplied. Preserve the post-hoc evaluation caveat; do not claim independent held-out results.
 
 ## Continuation commands (PowerShell)
 

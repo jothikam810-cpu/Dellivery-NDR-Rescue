@@ -38,6 +38,7 @@
   </section>
   <section>
     <h2>Cases</h2>
+    <div class="row"><button id="prevPage" class="secondary">Previous</button><span id="pageLabel" class="muted">Page 1</span><button id="nextPage" class="secondary">Next</button></div>
     <table><thead><tr><th>NDR</th><th>Shipment</th><th>Brand</th><th>Reason</th><th>State</th><th>Language</th><th>Opt-out</th><th>Takeover</th><th>Action</th></tr></thead><tbody id="cases"></tbody></table>
   </section>
   <section>
@@ -54,6 +55,9 @@
     const token = document.querySelector('#token');
     const message = document.querySelector('#message');
     let activeNdr = null;
+    let pageOffset = 0;
+    let pageCount = 0;
+    const pageSize = 100;
     const auth = () => ({Authorization: `Bearer ${token.value}`});
     async function api(path, options = {}) {
       const response = await fetch(path, {...options, headers: {...auth(), ...(options.headers || {})}});
@@ -99,7 +103,8 @@
           const value = document.querySelector(`#${id}`).value.trim();
           if (value) params.set(key, value);
         }
-        params.set('limit', '100');
+        params.set('limit', String(pageSize));
+        params.set('offset', String(pageOffset));
         const cases = await api(`/api/cases?${params.toString()}`);
         const metrics = await api('/api/metrics');
         const jobs = await api('/api/jobs');
@@ -115,6 +120,10 @@
           const toggle = document.createElement('button'); toggle.textContent=item.human_takeover ? 'Release':'Take over'; toggle.onclick=()=>takeover(item.ndr_id,!item.human_takeover);
           action.append(view, document.createTextNode(' '), toggle); row.append(action); body.append(row);
         }
+        pageCount = cases.length;
+        document.querySelector('#pageLabel').textContent = `Page ${Math.floor(pageOffset / pageSize) + 1}${cases.length === pageSize ? '+' : ''}`;
+        document.querySelector('#prevPage').disabled = pageOffset === 0;
+        document.querySelector('#nextPage').disabled = cases.length < pageSize;
         const jobBody = document.querySelector('#jobs'); jobBody.replaceChildren();
         for (const item of jobs) {
           const row = document.createElement('tr');
@@ -127,6 +136,14 @@
       } catch (error) { message.textContent = error.message; }
     }
     document.querySelector('#refresh').addEventListener('click', refresh);
+    document.querySelector('#prevPage').addEventListener('click', () => { pageOffset = Math.max(0, pageOffset - pageSize); refresh(); });
+    document.querySelector('#nextPage').addEventListener('click', () => { if (pageCount === pageSize) { pageOffset += pageSize; refresh(); } });
+    for (const id of ['state','search','brand','reason','language']) {
+      document.querySelector(`#${id}`).addEventListener('change', () => { pageOffset = 0; refresh(); });
+    }
+    for (const id of ['search','brand','reason']) {
+      document.querySelector(`#${id}`).addEventListener('keydown', event => { if (event.key === 'Enter') { pageOffset = 0; refresh(); } });
+    }
     document.querySelector('#sendTurn').addEventListener('click', sendTurn);
     document.querySelector('#sync').addEventListener('click', syncTms);
   </script>

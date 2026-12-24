@@ -4,7 +4,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Latest result: **122 passed in 4.03s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers TMS adapters/retries/idempotency, workflow persistence, AI fallback, explicit abuse handling, deterministic split logic, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
+Latest result: **122 passed in 4.21s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers TMS adapters/retries/idempotency, workflow persistence, AI fallback, explicit abuse handling, deterministic split logic, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
 
 ## TMS sandbox schema checks
 
