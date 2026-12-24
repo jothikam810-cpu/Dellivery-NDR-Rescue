@@ -460,21 +460,47 @@ class WorkflowStore:
         return self._update_job(key, "state = 'completed', lease_until = NULL, last_error_type = NULL", ())
 
     def retry_job(self, key: str, error: BaseException, *, max_attempts: int = 5) -> ScheduledJob:
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be positive")
         with closing(self._connect()) as db:
-            row = db.execute("SELECT attempts FROM workflow_jobs WHERE job_key = ?", (key,)).fetchone()
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT * FROM workflow_jobs WHERE job_key = ?", (key,)
+            ).fetchone()
             if row is None:
                 raise KeyError(key)
+            if row["state"] != "running":
+                db.commit()
+                return self._to_job(row)
             attempts = row["attempts"]
             state = "pending" if attempts < max_attempts else "failed"
-            delay = min(300, 2 ** max(1, attempts))
+            delay = min(300, 2 ** min(9, max(1, attempts)))
             due_at = datetime.now(timezone.utc).timestamp() + delay
             due_text = datetime.fromtimestamp(due_at, timezone.utc).isoformat()
-            return self._update_job(
-                key,
-                "state = ?, due_at = ?, lease_until = NULL, last_error_type = ?",
-                (state, due_text, type(error).__name__),
+            now = self._now()
+            db.execute(
+                "UPDATE workflow_jobs SET state = ?, due_at = ?, "
+                "lease_until = NULL, last_error_type = ?, updated_at = ? "
+                "WHERE job_key = ?",
+                (state, due_text, type(error).__name__, now, key),
             )
-
+            if state == "failed" and row["kind"] in {"outreach", "reminder"}:
+                changed = db.execute(
+                    "UPDATE ndr_cases SET state = 'escalated', updated_at = ? "
+                    "WHERE ndr_id = ? AND state = 'open' "
+                    "AND opted_out = 0 AND human_takeover = 0",
+                    (now, row["ndr_id"]),
+                ).rowcount
+                if changed:
+                    self._audit(
+                        db, row["ndr_id"],
+                        "escalated_after_delivery_failure", now
+                    )
+            updated = db.execute(
+                "SELECT * FROM workflow_jobs WHERE job_key = ?", (key,)
+            ).fetchone()
+            db.commit()
+            return self._to_job(updated)
     def commit_job_message(self, key: str, body: str, language: str | None = None) -> bool:
         """Atomically persist a simulated send and complete its scheduled job."""
         now = self._now()
