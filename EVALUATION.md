@@ -4,7 +4,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Latest result: **122 passed in 4.21s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers TMS adapters/retries/idempotency, workflow persistence, AI fallback, explicit abuse handling, deterministic split logic, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
+Latest result: **124 passed in 4.39s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers timestamp-derived outreach deadlines, TMS adapters/retries/idempotency, workflow persistence, AI fallback, explicit abuse handling, deterministic split logic, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
 
 ## TMS sandbox schema checks
 
@@ -15,6 +15,7 @@ Minimal read-only checks observed NDR envelope fields `data`, `next_page`, `page
 The source files remain under ignored `data/raw/`; they were not staged.
 
 - NDR file: **2,000** records; zero invalid JSON, duplicate IDs, wrong required-field types or missing required top-level fields. Preferred language is absent in **613** records; available values are English 452, Hindi 675, Tamil 260. All records are COD. Reason counts: CUSTOMER_NOT_REACHABLE 757, ADDRESS_ISSUE 462, CUSTOMER_REFUSED 266, FUTURE_DELIVERY_REQUESTED 270, COD_NOT_READY 245.
+- All 2,000 NDR `attempted_at` values parse as timezone-aware ISO timestamps. New ingested cases schedule simulated outreach for the attempt timestamp plus 30 minutes; timezone-naive values are treated as IST, and records with no timestamp schedule immediately. This establishes a due-time target, not proof that a live customer was contacted within SLA.
 - Conversation file: **300** records; zero invalid JSON, duplicate IDs or top-level schema errors; **499** customer turns and **21** empty turn lists. Languages: English 94, Hindi 69, Hinglish 88, Tamil 49. Gold actions: address_update 55, reattempt 97, no_reply 21, rto 26, opt_out 15, close_politely 20, prepaid 31, redirect 18, no_promise 17. Gold address fields are conditional by action.
 - Import created **2,000 cases and 2,000 pending simulated outreach jobs** in local `workflow.sqlite3`. Repeat import returned **0 new, 2,000 duplicates, 0 invalid**. Case rows/journal exclude customer name, phone, street address, item names and conversation text. NDR ID/AWB remain local for TMS linkage.
 

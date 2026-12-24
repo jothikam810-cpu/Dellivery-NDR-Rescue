@@ -20,6 +20,7 @@ from backend.app.integrations.tms.idempotency import IdempotencyJournal
 from backend.app.integrations.tms.schemas import NdrEvent
 from backend.app.workflow.agent import NdrAgent
 from backend.app.workflow.intent import Action, Intent, classify_intent, decide_action, is_abusive_message
+from backend.app.workflow.service import outreach_deadline
 from backend.app.workflow.store import WorkflowStore
 
 
@@ -163,6 +164,7 @@ def import_ndr_dataset(path: Path, store: WorkflowStore, journal: IdempotencyJou
             store.ingest_case(
                 record["ndr_id"], record["awb"], sanitized["language"],
                 brand=sanitized["brand"], reason_code=sanitized["reason_code"],
+                outreach_due_at=outreach_deadline(record.get("attempted_at")),
             )
             journal.mark_succeeded(reservation.key, reservation.fingerprint)
             imported += 1

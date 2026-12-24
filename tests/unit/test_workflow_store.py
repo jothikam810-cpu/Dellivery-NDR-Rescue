@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 from backend.app.workflow.store import OutreachSuppressed, WorkflowStore
@@ -24,6 +26,16 @@ def test_same_ndr_id_cannot_be_rebound_to_another_shipment(tmp_path):
 
     with pytest.raises(ValueError, match="different AWB"):
         store.ingest_case("ndr-fixture", "different-awb")
+
+
+def test_outreach_deadline_must_be_timezone_aware(tmp_path):
+    store = WorkflowStore(tmp_path / "workflow.sqlite3")
+
+    with pytest.raises(ValueError, match="must include a timezone"):
+        store.ingest_case(
+            "ndr-naive-deadline", "awb-naive-deadline",
+            outreach_due_at=datetime(2026, 12, 24, 10, 30),
+        )
 
 
 def test_opt_out_and_human_takeover_block_automated_outbound(tmp_path):

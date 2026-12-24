@@ -8,7 +8,7 @@
 | Original checkpoints remaining | Not established |
 | Original completion percentage | Not calculable |
 | Additional enhancements | 0/8 verified; separate tracker at `ENHANCEMENTS.md` |
-| Latest full regression | 122 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 4.21s) |
+| Latest full regression | 124 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 4.39s) |
 | Current milestone | M2 continuation per owner; exact numbered checkpoint unknown |
 
 ## Source-backed implementation coverage (not checkpoint count)
@@ -17,7 +17,7 @@
 |---|---|
 | TMS reads/writes, pagination, rate limit, retries and persistent idempotency | Implemented and unit-tested with mocked HTTP; one NDR/shipment/pincode schema set verified read-only in sandbox; no live writes |
 | Event ingestion and persistence | SQLite event journal, polling fallback, shared dedupe, cases/conversations/jobs and leases implemented; restart/dedupe tests pass |
-| Customer resolution journey | Local simulated outreach, inbound turns, policy handling, human takeover, STOP, localized polite close and dashboard state implemented; no real messages |
+| Customer resolution journey | Local simulated outreach, timestamp-derived 30-minute contact deadline, inbound turns, policy handling, human takeover, STOP, localized polite close and dashboard state implemented; no real messages |
 | Reminder/escalation safety | Escalation requires reminder; reminder failure retries without escalation; same-time reminder runs first; takeover/opt-out suppress escalation |
 | AI integration | Structured local Ollama agent and deterministic guards/fallback; pre-change full 300-record baseline and current post-hoc 62-record exploratory result are documented; not an independent holdout |
 | Original datasets | 2,000 NDR/300 conversations validated; 2,000 workflow cases and jobs imported; repeat import yields 2,000 duplicates; raw data excluded from Git |
@@ -30,7 +30,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Result: **122 passed in 4.21s**. Includes dashboard filters/search/pagination, explicit abuse classification, STOP precedence, localized final message, persistent case closure, human takeover suppression, reminder/escalation failure ordering, deterministic split, dataset import/privacy and prior TMS/workflow regression.
+Result: **124 passed in 4.39s**. Includes timestamp-derived 30-minute outreach deadline, dashboard filters/search/pagination, explicit abuse classification, STOP precedence, localized final message, persistent case closure, human takeover suppression, reminder/escalation failure ordering, deterministic split, dataset import/privacy and prior TMS/workflow regression.
 
 Dataset quality, aggregate outcomes and model-version boundaries are documented in `EVALUATION.md`. Raw sources and runtime SQLite files remain ignored.
 

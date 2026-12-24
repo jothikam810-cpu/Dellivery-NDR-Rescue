@@ -120,9 +120,12 @@ class WorkflowStore:
     def ingest_case(
         self, ndr_id: str, awb: str, language: str | None = None,
         *, brand: str | None = None, reason_code: str | None = None,
+        outreach_due_at: datetime | None = None,
     ) -> tuple[Case, bool]:
         if not ndr_id or not awb:
             raise ValueError("NDR ID and AWB are required")
+        if outreach_due_at is not None and outreach_due_at.tzinfo is None:
+            raise ValueError("Outreach deadline must include a timezone")
         now = self._now()
         with closing(self._connect()) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -143,7 +146,9 @@ class WorkflowStore:
                 "INSERT INTO workflow_jobs "
                 "(job_key, ndr_id, kind, due_at, state, created_at, updated_at) "
                 "VALUES (?, ?, 'outreach', ?, 'pending', ?, ?)",
-                (f"outreach:{ndr_id}", ndr_id, now, now, now),
+                (f"outreach:{ndr_id}", ndr_id,
+                 (outreach_due_at.astimezone(timezone.utc).isoformat()
+                  if outreach_due_at else now), now, now),
             )
             self._audit(db, ndr_id, "case_created", now)
             row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()

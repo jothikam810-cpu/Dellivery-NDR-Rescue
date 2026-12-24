@@ -7,6 +7,7 @@ from backend.app.evaluation.pilot import (
     validate_dataset,
 )
 from backend.app.integrations.tms.idempotency import IdempotencyJournal
+from backend.app.workflow.service import outreach_deadline
 from backend.app.workflow.store import WorkflowStore
 
 
@@ -36,6 +37,7 @@ def test_local_ndr_import_persists_cases_once_without_customer_fields(tmp_path):
     write_jsonl(path, [{
         "ndr_id": "event-1", "awb": "shipment-1", "reason_code": "ADDRESS_ISSUE",
         "brand": "Plum",
+        "attempted_at": "2026-12-24T10:00:00+05:30",
         "customer": {"phone": "secret-test-phone", "name": "Private Test", "preferred_language": "ta"},
     }])
     store = WorkflowStore(tmp_path / "workflow.sqlite3")
@@ -46,8 +48,15 @@ def test_local_ndr_import_persists_cases_once_without_customer_fields(tmp_path):
     case = store.get_case("event-1")
     assert case and case.language == "ta"
     assert case.brand == "Plum" and case.reason_code == "ADDRESS_ISSUE"
+    assert store.list_jobs("event-1")[0].due_at == "2026-12-24T05:00:00+00:00"
     assert "secret-test-phone" not in (tmp_path / "journal.sqlite3").read_bytes().decode("latin1")
     assert "secret-test-phone" not in (tmp_path / "workflow.sqlite3").read_bytes().decode("latin1")
+
+
+def test_outreach_deadline_uses_ist_for_timezone_naive_source_timestamp():
+    due = outreach_deadline("2026-12-24T10:00:00")
+
+    assert due.isoformat() == "2026-12-24T10:30:00+05:30"
 
 
 def test_gold_action_evaluation_reports_only_supported_labeled_subset(tmp_path):

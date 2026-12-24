@@ -2,10 +2,23 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
 from backend.app.integrations.tms.events import ingest_ndr_event
 from backend.app.integrations.tms.idempotency import IdempotencyJournal
 from backend.app.integrations.tms.schemas import NdrEvent
 from backend.app.workflow.store import WorkflowStore
+
+
+def outreach_deadline(attempted_at: str | None) -> datetime | None:
+    """Compute the brief's 30-minute contact deadline from a supplied attempt time."""
+    if attempted_at is None:
+        return None
+    value = datetime.fromisoformat(attempted_at.replace("Z", "+00:00"))
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+    return value + timedelta(minutes=30)
 
 
 def ingest_tms_record(
@@ -22,6 +35,7 @@ def ingest_tms_record(
         store.ingest_case(
             event.ndr_id, event.awb, language,
             brand=event.brand, reason_code=event.reason_code,
+            outreach_due_at=outreach_deadline(event.attempted_at),
         )
 
     result = ingest_ndr_event(
