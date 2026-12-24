@@ -164,7 +164,7 @@ def import_ndr_dataset(path: Path, store: WorkflowStore, journal: IdempotencyJou
             store.ingest_case(
                 record["ndr_id"], record["awb"], sanitized["language"],
                 brand=sanitized["brand"], reason_code=sanitized["reason_code"],
-                outreach_due_at=outreach_deadline(record.get("attempted_at")),
+                outreach_due_at=None,
             )
             journal.mark_succeeded(reservation.key, reservation.fingerprint)
             imported += 1

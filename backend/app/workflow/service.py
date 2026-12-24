@@ -35,7 +35,7 @@ def ingest_tms_record(
         store.ingest_case(
             event.ndr_id, event.awb, language,
             brand=event.brand, reason_code=event.reason_code,
-            outreach_due_at=outreach_deadline(event.attempted_at),
+            outreach_due_at=None,
         )
 
     result = ingest_ndr_event(

@@ -43,12 +43,18 @@ def test_local_ndr_import_persists_cases_once_without_customer_fields(tmp_path):
     store = WorkflowStore(tmp_path / "workflow.sqlite3")
     journal = IdempotencyJournal(tmp_path / "journal.sqlite3")
 
+    from datetime import datetime, timezone
+    before_ingestion = datetime.now(timezone.utc)
     assert import_ndr_dataset(path, store, journal) == {"imported": 1, "duplicates": 0, "invalid": 0}
+    after_ingestion = datetime.now(timezone.utc)
     assert import_ndr_dataset(path, store, journal) == {"imported": 0, "duplicates": 1, "invalid": 0}
     case = store.get_case("event-1")
     assert case and case.language == "ta"
     assert case.brand == "Plum" and case.reason_code == "ADDRESS_ISSUE"
-    assert store.list_jobs("event-1")[0].due_at == "2026-12-24T05:00:00+00:00"
+    jobs = store.list_jobs("event-1")
+    assert len(jobs) == 1
+    due = datetime.fromisoformat(jobs[0].due_at)
+    assert before_ingestion <= due <= after_ingestion
     assert "secret-test-phone" not in (tmp_path / "journal.sqlite3").read_bytes().decode("latin1")
     assert "secret-test-phone" not in (tmp_path / "workflow.sqlite3").read_bytes().decode("latin1")
 

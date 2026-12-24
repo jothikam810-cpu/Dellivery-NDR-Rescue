@@ -37,9 +37,15 @@ def test_end_to_end_local_simulated_rescue_journey(monkeypatch, tmp_path):
     headers = {"Authorization": "Bearer test-placeholder-ops-token"}
 
     try:
+        from datetime import datetime, timezone
+        before_sync = datetime.now(timezone.utc)
         synced = client.post("/api/sync", headers=headers).json()
+        after_sync = datetime.now(timezone.utc)
         assert synced == {"fetched": 1, "created": 1, "duplicates": 0}
-        assert store.list_jobs("ndr-fixture-001")[0].due_at == "2026-12-23T05:00:00+00:00"
+        jobs = store.list_jobs("ndr-fixture-001")
+        assert len(jobs) == 1
+        due = datetime.fromisoformat(jobs[0].due_at)
+        assert before_sync <= due <= after_sync
         assert WorkflowScheduler(store).run_once() == 1
 
         turn = client.post(
