@@ -4,7 +4,7 @@
 
 - Milestone: M2 continuation per owner; exact original checkpoint number unavailable because the 133-checkpoint tracker is missing. No original checkpoint is marked verified.
 - Eight enhancements: 0/8 verified; tracked separately in `ENHANCEMENTS.md`.
-- Dataset commit `c7f29f7`; polite-close/split commit `775bec4`; reminder/escalation safeguard commit `7c8e545`; dashboard filters `0ac2c48`; dashboard pagination `e3839ce`; timestamp-derived outreach deadline `4e7aef2`.
+- Dataset commit `c7f29f7`; polite-close/split commit `775bec4`; reminder/escalation safeguard commit `7c8e545`; dashboard filters `0ac2c48`; dashboard pagination `e3839ce`; timestamp-derived outreach deadline `4e7aef2`; integrated SLA regression `3ba47f5`.
 - Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **124 passed in 6.13s**. No failures or blocked tests. Targeted end-to-end sync test: **1 passed**; targeted workflow store/pilot suite: **11 passed**.
 - Latest bounded task: workflow outreach jobs now use `attempted_at + 30 minutes` for incoming TMS and local dataset records; timezone-naive source timestamps are interpreted as IST, store deadlines must be timezone-aware, and missing timestamps retain immediate scheduling. The integrated API sync journey asserts the persisted deadline.
 - Latest bounded task completed: dashboard case search, filters and usable previous/next pagination; targeted API suite passes 8 tests and full regression passes.
