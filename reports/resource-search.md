@@ -10,6 +10,10 @@ Search date: 2026-12-24. Search was limited to likely project/download locations
 - Access was denied for several locations, including `D:\WindowsApps`, `D:\DeliveryOptimization`, and protected user/system profile directories. The search therefore does not establish that resources are absent from every protected location.
 - No files were copied or overwritten. `data/raw/` remains reserved for original authorized files and excluded from Git.
 
+## Resolution update (2026-12-24)
+
+The owner supplied the project-local resources directly. No new search was performed. `data/raw/ndr_events.jsonl` (932,981 bytes) and `data/raw/sample_conversations.jsonl` (95,425 bytes) now exist and validate at 2,000 and 300 records respectively. See `docs/DATASETS.md` for aggregate schema/quality details. Raw files remain ignored and were not staged. The original 133-checkpoint tracker is still unavailable.
+
 ## Continuation
 
-Ask the project owner to place the original dataset files and exact tracker in `data/raw/` and `docs/source/`, respectively, or provide an accessible location. Preserve originals and record hashes/schema/counts without printing PII. Until then, original dataset metrics and numbered checkpoint completion remain blocked; independent implementation continues.
+The datasets no longer require recovery. Ask the project owner for the exact tracker only when needed for checkpoint reconciliation. Preserve original files and record aggregate schema/counts without printing PII. Numbered checkpoint completion remains blocked; source-backed implementation continues.

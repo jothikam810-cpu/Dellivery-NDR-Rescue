@@ -9,7 +9,7 @@
 | Completion percentage | Not calculable |
 | Tests passed | 112 current permanent tests, including sanitized importer/evaluation unit tests |
 | Tests failed | 0 on the latest complete run |
-| Tests blocked | No local failures; historical full retrieval and dataset evaluation remain unverified. Webhook authentication/event payload schema and event-ID extraction are still undocumented. |
+| Tests blocked | No local tests blocked or failed. Production TMS retrieval metrics remain unreproduced; webhook authentication/event payload schema and event-ID extraction remain undocumented. |
 | Current milestone/checkpoint | Not established; user identifies M2 as continuation milestone, exact checkpoint unavailable |
 
 Populate the original 133 entries verbatim from the supplied authoritative tracker, then reconcile each against implementation and test evidence. Keep innovation features in `ENHANCEMENTS.md`.
@@ -17,7 +17,7 @@ Populate the original 133 entries verbatim from the supplied authoritative track
 ## Latest test evidence
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
-Result: **109 passed in 9.61s**. Targeted scheduler regression: `tests/unit/test_workflow_scheduler.py -q` -> **6 passed in 1.63s**. Coverage includes typed TMS adapters, persistent idempotency, webhook/poll dedupe, workflow persistence and safeguards, rules-based intent/policy, multilingual response drafts, authenticated operations API, simulated local journey and scheduler job reuse. Read-only sandbox observations confirmed event, shipment, and pincode shapes; sanitized fixtures cover them. No original numbered checkpoint is marked complete because the authoritative tracker is missing. Full 2,000-record retrieval remains unverified. Webhook authentication/event schema and real messaging channel remain blocked.
+Result: **112 passed in 3.18s**. Targeted scheduler regression: `tests/unit/test_workflow_scheduler.py -q` -> **6 passed in 1.63s**. Coverage includes TMS adapters, persistent idempotency, event deduplication, workflow protections, AI-provider fallback, dataset import privacy, gold evaluation and a simulated local journey. Read-only TMS checks confirmed event, shipment, and pincode shapes. Original checkpoint completion remains unnumbered because the tracker is missing. Historical TMS full-retrieval metrics remain unverified; webhook authentication/schema and live messaging remain blocked.
 
 ## M2 component work status (not original checkpoint numbering)
 
@@ -33,4 +33,4 @@ Result: **109 passed in 9.61s**. Targeted scheduler regression: `tests/unit/test
 | Webhook/polling | Durable shared event deduplication and paginated polling consumer; adapter must provide verified event ID; no live webhook registration |
 | Persistent workflow and operations surface | Local SQLite case/conversation state, authenticated case APIs, metrics, and human takeover dashboard implemented and tested |
 | Intent and customer response | Local structured Ollama provider with Pydantic output and deterministic policy/rules fallback; synthetic smoke only, not gold-label evaluation. Safe simulated responses only; no live messaging provider. |
-| Original pilot datasets | Validated locally: 2,000 NDR events and 300 labelled conversations; imported all 2,000 into local workflow DB, created 2,000 simulated outreach jobs, and implemented aggregate gold-action evaluation. Rules baseline is 57.36% on the mapped 265 conversations; see `EVALUATION.md`. |
+| Original pilot datasets | Validated 2,000 NDR/300 labelled conversations; imported 2,000 cases/jobs (repeat import 2,000 duplicates); rules accuracy 57.36%, local Ollama agent 66.42% across 265 mapped labels; STOP/no-promise 32/32. See `EVALUATION.md`. |
