@@ -13,6 +13,11 @@
     button { cursor:pointer; background:#155eef; color:white; border-color:#155eef; } button.secondary { background:white; color:#182230; }
     table { width:100%; border-collapse:collapse; margin-top:12px; } th,td { text-align:left; padding:10px; border-bottom:1px solid #e4e8ee; }
     .muted { color:#5b6675; } #message { min-height:24px; color:#a4262c; }
+    .chat-log { min-height:120px; max-height:360px; overflow:auto; padding:12px; background:#efeae2; border-radius:8px; display:flex; flex-direction:column; gap:8px; }
+    .bubble { max-width:78%; padding:9px 12px; border-radius:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .bubble.inbound { align-self:flex-start; background:white; }
+    .bubble.outbound { align-self:flex-end; background:#d9fdd3; }
+    .bubble-meta { display:block; margin-top:4px; font-size:11px; color:#5b6675; }
   </style>
 </head>
 <body>
@@ -46,10 +51,12 @@
     <table><thead><tr><th>NDR</th><th>Action</th><th>Due</th><th>State</th><th>Attempts</th></tr></thead><tbody id="jobs"></tbody></table>
   </section>
   <section>
-    <h2>Conversation</h2>
-    <pre id="conversation" class="muted">Select a case to view its history.</pre>
+    <h2>Customer chat</h2>
+    <div class="muted">Local simulated channel. No WhatsApp or live message is sent.</div>
+    <div id="conversation" class="chat-log" role="log" aria-live="polite">Select a case to view its history.</div>
+    <details><summary>Operator audit events</summary><pre id="audit" class="muted">No case selected.</pre></details>
     <div class="row"><textarea id="turn" rows="3" cols="70" maxlength="4000" placeholder="Enter a synthetic customer reply for the simulated channel"></textarea><button id="sendTurn">Simulate customer reply</button></div>
-    <div class="muted">Simulation uses local inference when available, otherwise the deterministic fallback. No live message is sent.</div>
+    <div class="muted">The response uses local inference when available, otherwise deterministic fallback. Consequential TMS actions are not executed by this simulation.</div>
   </section>
   <script>
     const token = document.querySelector('#token');
@@ -68,7 +75,21 @@
       try {
         activeNdr = id;
         const data = await api(`/api/cases/${encodeURIComponent(id)}`);
-        document.querySelector('#conversation').textContent = JSON.stringify({conversation:data.conversation, audit:data.audit}, null, 2);
+        const log = document.querySelector('#conversation');
+        log.replaceChildren();
+        for (const item of data.conversation) {
+          const bubble = document.createElement('div');
+          bubble.className = `bubble ${item.direction}`;
+          bubble.textContent = item.body;
+          const meta = document.createElement('span');
+          meta.className = 'bubble-meta';
+          meta.textContent = `${item.direction} · ${item.language || 'unknown'} · ${item.created_at}`;
+          bubble.append(meta);
+          log.append(bubble);
+        }
+        if (!data.conversation.length) log.textContent = 'No messages in this case yet.';
+        log.scrollTop = log.scrollHeight;
+        document.querySelector('#audit').textContent = JSON.stringify(data.audit, null, 2);
         message.textContent = '';
       } catch (error) { message.textContent = error.message; }
     }
@@ -76,11 +97,12 @@
       if (!activeNdr) { message.textContent = 'Select a case first.'; return; }
       const text = document.querySelector('#turn').value;
       try {
-        await api(`/api/cases/${encodeURIComponent(activeNdr)}/simulate-turn`, {
+        const result = await api(`/api/cases/${encodeURIComponent(activeNdr)}/simulate-turn`, {
           method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})
         });
         document.querySelector('#turn').value = '';
         await openCase(activeNdr);
+        message.textContent = `Simulated decision: ${result.action}; confirmation required: ${result.requires_confirmation}; TMS action executed: ${result.tms_action_executed}.`;
       } catch (error) { message.textContent = error.message; }
     }
     async function syncTms() {

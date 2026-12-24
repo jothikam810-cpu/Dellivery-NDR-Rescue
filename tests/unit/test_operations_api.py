@@ -72,6 +72,9 @@ def test_dashboard_is_served_locally():
 
     assert response.status_code == 200
     assert "NDR Rescue Operations" in response.text
+    assert 'id="conversation" class="chat-log"' in response.text
+    assert "Local simulated channel. No WhatsApp or live message is sent." in response.text
+    assert "/simulate-turn" in response.text
 
 
 class StubProvider:
