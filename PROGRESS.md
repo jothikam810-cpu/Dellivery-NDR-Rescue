@@ -1,15 +1,40 @@
 # Original checkpoint tracker status
 
-**Authoritative tracker received:** all original IDs and descriptions are saved in `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md` (133 numbered checkpoints). Checkpoint-by-checkpoint evidence reconciliation is now in progress. No checkpoint is marked complete merely because a component exists or a mock passed; mocked, locally tested, sandbox-verified and externally verified evidence remain distinct.
+**Authoritative tracker received and reconciled:** all original IDs and descriptions are saved in `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md` (133 numbered checkpoints). Each ID has an evidence-backed status below. Mocked, locally tested, sandbox-verified and externally verified evidence remain distinct.
 
 | Measure | Evidence-based status |
 |---|---|
-| Original checkpoints verified complete | 0 pending per-checkpoint evidence reconciliation |
-| Original checkpoints remaining | 133 pending reconciliation; not a claim that implementation is absent |
-| Original completion percentage | Not established until evidence is reconciled against each checkpoint |
+| Original checkpoints verified locally/sandbox | **71/133 (53.38%)** across COMPLETE, TESTED LOCALLY, and SANDBOX VERIFIED statuses |
+| Original checkpoints fully COMPLETE | **11/133**; see status lists below |
+| Remaining checkpoint statuses | 39 partially implemented; 12 externally blocked; 11 not started; these sum with 71 verified to 133 |
+| Immediate target | 91/133 (68.42%); not reached. No unsupported statuses were upgraded to meet the target |
 | Additional enhancements | 0/8 verified; separate tracker at `ENHANCEMENTS.md` |
-| Latest full regression | 130 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 4.50s) |
-| Current milestone | M2 continuation per owner; exact numbered checkpoint unknown |
+| Latest full regression | 130 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 4.66s) |
+| Current milestone | M3/M4 conversation-to-action integration; next workflow-specific checkpoint is 031 (partially implemented) |
+
+## Original checkpoint reconciliation
+
+The user-provided original tracker remains unchanged at `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md`. The following ID sets assign a status to each ID; the evidence key below gives the source/tests and relevant commits. `TESTED LOCALLY` and `SANDBOX VERIFIED` are verified evidence levels, not claims of production completion.
+
+| Status | Checkpoint IDs |
+|---|---|
+| COMPLETE | 001–006, 010, 089–091, 094 |
+| TESTED LOCALLY | 013–016, 019–022, 024–026, 028–030, 037–040, 043–044, 047, 049, 053–057, 059, 061, 063–066, 068–069, 071, 074, 076, 079–080, 082–088, 092, 095, 098, 106–107, 110, 112, 124–125 |
+| SANDBOX VERIFIED | 009, 011–012, 122 |
+| PARTIALLY IMPLEMENTED | 007, 017–018, 023, 031–036, 041–042, 045–046, 048, 050–052, 058, 062, 067, 070, 072–073, 075, 077–078, 081, 093, 099, 101, 104, 108–109, 123, 126–127, 129, 131 |
+| EXTERNALLY BLOCKED | 008, 027, 060, 096–097, 102–103, 111, 118–121 |
+| NOT STARTED | 100, 105, 113–117, 128, 130, 132–133 |
+
+Evidence key:
+
+- **Discovery (001–006):** `docs/discovery.md`, `docs/source/client_brief.md`, `docs/source/kickoff_transcript.md`, and source-backed discovery commit `b93b5a5`. Checkpoint 007 remains partial because the original two-page formatting requirement has not been verified.
+- **TMS reads/reliability (009–029):** `backend/app/integrations/tms/client.py`, `pagination.py`, `rate_limiter.py`, `idempotency.py`, and `events.py`; tests `test_tms_client.py`, `test_tms_pagination.py`, `test_tms_rate_limiter.py`, `test_tms_idempotency.py`, `test_tms_events.py`; relevant TMS batch commit `0d955e9`. Sandbox reads verified one NDR, shipment/timeline and pincode schemas. The 2,000-record live retrieval remains historical/user-reported, not reproduced.
+- **Conversation/action flow (030–063):** `backend/app/workflow/agent.py`, `intent.py`, `service.py`, `store.py`, `scheduler.py`, `main.py`; tests `test_workflow_agent.py`, `test_workflow_intent.py`, `test_workflow_store.py`, `test_workflow_scheduler.py`, `test_workflow_service.py`, `test_tms_writes.py`, and `test_operations_api.py`; current action integration commit `3091f1f`, AI policy commit `206c6f9`. All TMS write tests use mocks. No live shipment mutation or actual post-write shipment verification was performed.
+- **Operations/customer interface (064–076, 095, 099):** `frontend/index.html`, `backend/app/main.py`; `test_operations_api.py` and `test_local_rescue_journey.py`; commits `0c87f8e`, `3091f1f`. This is an authenticated operations UI with a local simulated customer chat, not a live WhatsApp integration. Shipment timeline visualization, contacted/rescue/time-to-resolution metrics and full journey coverage remain partial.
+- **Safety/configuration (077–088, 101):** `agent.py`, `intent.py`, `.env.example`, `.gitignore`; `test_workflow_agent.py`, `test_operations_api.py`, `test_pilot_evaluation.py`; policy commit `206c6f9`, action commit `3091f1f`. Prompt text labels customer content untrusted and typed outputs are validated, but explicit phone/address masking and adversarial prompt-injection test coverage remain incomplete.
+- **Engineering/evaluator (089–105):** `README.md`, `ARCHITECTURE.md`, `docs/DATABASE.md`, `backend/app/main.py`, `backend/app/workflow/store.py`; database/test evidence above, action commit `3091f1f`. Two evaluator endpoint paths/schemas and per-evaluator credential propagation are absent from supplied authoritative docs, so 096–097 are blocked. Deployment/accessibility and public-repository publication were not performed.
+- **Evaluation (106–112):** `backend/app/evaluation/pilot.py`, tests `test_pilot_evaluation.py`, original local dataset aggregates in `EVALUATION.md`; dataset commit `c7f29f7`, full model baseline commit `9221f86`. Action accuracy is measured across all 300 records with 265 mapped outcomes. Parameter accuracy, reason-level AI results and cost per verified delivery are not established.
+- **Brand/voice/bonus/walkthrough (113–133):** Pincode support is `client.validate_pincode` and address validation in `test_tms_writes.py`; script support is in `intent.py`/`replies.py` and language tests. No zero-cost voice provider or brand-specific source profile values were supplied. Owner walkthrough and deployment have not been performed.
 
 ## Source-backed implementation coverage (not checkpoint count)
 
@@ -32,7 +57,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Result: **130 passed in 4.50s**. Targeted operations/store suite: **17 passed**. Includes persistent multi-turn confirmation, gated TMS dispatch, uncertain-write escalation, the local simulated customer chat interface, multilingual policy guards, timestamp-derived outreach deadline, dashboard filters/search/pagination and prior TMS/workflow regression.
+Result: **130 passed in 4.66s**. Targeted operations/store suite: **17 passed**. Includes persistent multi-turn confirmation, gated TMS dispatch, uncertain-write escalation, the local simulated customer chat interface, multilingual policy guards, timestamp-derived outreach deadline, dashboard filters/search/pagination and prior TMS/workflow regression.
 
 Dataset quality, aggregate outcomes and model-version boundaries are documented in `EVALUATION.md`. Raw sources and runtime SQLite files remain ignored.
 

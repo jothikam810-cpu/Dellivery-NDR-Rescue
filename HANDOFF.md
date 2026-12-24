@@ -2,11 +2,13 @@
 
 ## Current position
 
-- Milestone: source-backed M2/M3/M5 continuation. Original tracker is now saved at `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md`; per-ID evidence reconciliation is outstanding. Do not use the supplied 91–94 target as a completion claim without evidence.
+- Milestone: M3/M4 conversation-to-action integration, with M5 dashboard work in place. The original tracker is saved at `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md` and all 133 IDs have evidence-backed statuses in `PROGRESS.md`: 71 locally/sandbox verified (53.38%), 11 fully complete, 39 partial, 12 externally blocked, 11 not started. The 91/133 target is not met.
 - Eight enhancements: 0/8 verified; tracked separately in `ENHANCEMENTS.md`.
 - Dataset commit `c7f29f7`; polite-close/split commit `775bec4`; reminder/escalation safeguard commit `7c8e545`; dashboard filters `0ac2c48`; dashboard pagination `e3839ce`; timestamp-derived outreach deadline `4e7aef2`; integrated SLA regression `3ba47f5`; multilingual policy guard `206c6f9`; full 300-record baseline `9221f86`; dataset/test continuity instructions `b247925`.
-- Latest full regression after confirmed-action integration: `.venv\Scripts\python.exe -m pytest -q` -> **130 passed in 4.50s**. Targeted operations/store suite: **17 passed**.
-- Latest bounded task: the deterministic no-refund/discount/free-delivery response guard now covers English, Hindi, Hinglish, and Tamil output terms; adversarial multilingual model-output tests pass.
+- Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **130 passed in 4.66s**. Targeted operations/store suite: **17 passed**.
+- Latest bounded task: persistent customer confirmation now gates operator-authenticated TMS dispatch; writes remain disabled unless `TMS_WRITES_ENABLED=true`. Targeted tests: 17 passed; full suite: 130 passed.
+- Latest commit: `3091f1f feat: gate confirmed customer actions through TMS`.
+- Local config continuity: retain the existing root `.env` (ignored by Git). Variable names and safe defaults are listed in `.env.example`; setup notes are in `README.md`. TMS uses `TMS_BASE_URL`/`TMS_API_KEY`, operator authentication uses `OPS_API_TOKEN`, and local Ollama uses `OLLAMA_MODEL`. Secret values were not inspected or committed.
 - Latest bounded task: workflow outreach jobs now use `attempted_at + 30 minutes` for incoming TMS and local dataset records; timezone-naive source timestamps are interpreted as IST, store deadlines must be timezone-aware, and missing timestamps retain immediate scheduling. The integrated API sync journey asserts the persisted deadline.
 - Latest bounded task completed: dashboard case search, filters and usable previous/next pagination; targeted API suite passes 8 tests and full regression passes.
 - Persistent reminder-before-escalation guard remains verified; targeted scheduler suite passed 9 tests.
@@ -26,7 +28,7 @@
 ## Blockers and limits
 
 - Two required evaluator endpoint paths/request/response contracts and evaluator-supplied credential propagation are absent from the supplied authoritative docs; do not invent them.
-- The supplied 133-checkpoint tracker is saved; per-checkpoint evidence reconciliation remains open. No 91+ completion claim has been established.
+- The tracker has been reconciled. Current evidence is 71/133 locally/sandbox verified; no 91+ completion claim has been established.
 - TMS webhook auth/inbound schema undocumented.
 - No live customer messaging provider; dashboard chat is local simulation and does not send WhatsApp messages.
 - No production RTO/rescue/reattempt outcome, median resolution, throughput or cost measurement. Historical full TMS retrieval values are user-reported only.
@@ -34,7 +36,7 @@
 
 ## Exact next task
 
-Next: reconcile every original checkpoint against concrete test/source evidence in `PROGRESS.md`; then add parameter-accuracy evaluation and finish remaining customer workflows. Exact evaluator endpoint/credential contracts remain blocked. Keep live TMS writes disabled, preserve all 130 tests and do not claim scheduled delivery as a rescue.
+Next: improve mandatory conversation parameter extraction and address/pincode recovery with targeted tests; then run full regression. Evaluator endpoint/credential contracts remain blocked. Keep live TMS writes disabled, preserve all 130 tests and do not claim scheduled delivery as a rescue.
 
 ## Continuation commands (PowerShell)
 
