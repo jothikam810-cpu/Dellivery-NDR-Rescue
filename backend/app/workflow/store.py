@@ -24,6 +24,8 @@ class Case:
     language: str | None
     created_at: str
     updated_at: str
+    brand: str | None
+    reason_code: str | None
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ class WorkflowStore:
                     human_takeover INTEGER NOT NULL DEFAULT 0 CHECK (human_takeover IN (0,1)),
                     reminder_sent INTEGER NOT NULL DEFAULT 0 CHECK (reminder_sent IN (0,1)),
                     language TEXT,
+                    brand TEXT,
+                    reason_code TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -97,6 +101,11 @@ class WorkflowStore:
             if "job_key" not in message_columns:
                 db.execute("ALTER TABLE ndr_messages ADD COLUMN job_key TEXT")
                 db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_ndr_messages_job ON ndr_messages(job_key)")
+            case_columns = {row["name"] for row in db.execute("PRAGMA table_info(ndr_cases)").fetchall()}
+            if "brand" not in case_columns:
+                db.execute("ALTER TABLE ndr_cases ADD COLUMN brand TEXT")
+            if "reason_code" not in case_columns:
+                db.execute("ALTER TABLE ndr_cases ADD COLUMN reason_code TEXT")
 
     def _connect(self):
         db = sqlite3.connect(self.database_path, timeout=10, isolation_level=None)
@@ -108,7 +117,10 @@ class WorkflowStore:
     def _now():
         return datetime.now(timezone.utc).isoformat()
 
-    def ingest_case(self, ndr_id: str, awb: str, language: str | None = None) -> tuple[Case, bool]:
+    def ingest_case(
+        self, ndr_id: str, awb: str, language: str | None = None,
+        *, brand: str | None = None, reason_code: str | None = None,
+    ) -> tuple[Case, bool]:
         if not ndr_id or not awb:
             raise ValueError("NDR ID and AWB are required")
         now = self._now()
@@ -122,9 +134,10 @@ class WorkflowStore:
                 db.commit()
                 return self._to_case(old), False
             db.execute(
-                "INSERT INTO ndr_cases (ndr_id, awb, state, language, created_at, updated_at) "
-                "VALUES (?, ?, 'open', ?, ?, ?)",
-                (ndr_id, awb, language, now, now),
+                "INSERT INTO ndr_cases "
+                "(ndr_id, awb, state, language, brand, reason_code, created_at, updated_at) "
+                "VALUES (?, ?, 'open', ?, ?, ?, ?, ?)",
+                (ndr_id, awb, language, brand, reason_code, now, now),
             )
             db.execute(
                 "INSERT INTO workflow_jobs "
@@ -420,6 +433,8 @@ class WorkflowStore:
             language=row["language"],
             created_at=row["created_at"],
             updated_at=row["updated_at"],
+            brand=row["brand"],
+            reason_code=row["reason_code"],
         )
 
     @staticmethod

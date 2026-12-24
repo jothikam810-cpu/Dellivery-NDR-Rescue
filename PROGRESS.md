@@ -7,8 +7,8 @@
 | Original checkpoints verified complete | Not established |
 | Original checkpoints remaining | Not established |
 | Completion percentage | Not calculable |
-| Tests passed | 109 current permanent unit tests (mocked/local except explicitly recorded read-only checks) |
-| Tests failed | 0 established |
+| Tests passed | 112 current permanent tests, including sanitized importer/evaluation unit tests |
+| Tests failed | 0 on the latest complete run |
 | Tests blocked | No local failures; historical full retrieval and dataset evaluation remain unverified. Webhook authentication/event payload schema and event-ID extraction are still undocumented. |
 | Current milestone/checkpoint | Not established; user identifies M2 as continuation milestone, exact checkpoint unavailable |
 
@@ -33,3 +33,4 @@ Result: **109 passed in 9.61s**. Targeted scheduler regression: `tests/unit/test
 | Webhook/polling | Durable shared event deduplication and paginated polling consumer; adapter must provide verified event ID; no live webhook registration |
 | Persistent workflow and operations surface | Local SQLite case/conversation state, authenticated case APIs, metrics, and human takeover dashboard implemented and tested |
 | Intent and customer response | Local structured Ollama provider with Pydantic output and deterministic policy/rules fallback; synthetic smoke only, not gold-label evaluation. Safe simulated responses only; no live messaging provider. |
+| Original pilot datasets | Validated locally: 2,000 NDR events and 300 labelled conversations; imported all 2,000 into local workflow DB, created 2,000 simulated outreach jobs, and implemented aggregate gold-action evaluation. Rules baseline is 57.36% on the mapped 265 conversations; see `EVALUATION.md`. |

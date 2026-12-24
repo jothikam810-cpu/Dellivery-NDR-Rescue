@@ -32,9 +32,14 @@ $env:OPS_API_TOKEN = "use-a-local-secret"
 - [Architecture](ARCHITECTURE.md)
 - [Database and idempotency](docs/DATABASE.md)
 - [Local AI and policy boundary](docs/AI.md)
+- [Pilot datasets and local evaluation](docs/DATASETS.md)
 - [Requirements status](REQUIREMENTS.md)
 - [Checkpoint tracker status](PROGRESS.md)
 - [Engineering decisions](DECISIONS.md)
 - [Evaluation results](EVALUATION.md)
 - [Enhancement tracker](ENHANCEMENTS.md)
 - [Initial audit](reports/initial-audit.md)
+
+## Local pilot data
+
+With authorized files in `data/raw/`, validate, import workflow cases, or evaluate labelled conversations using the commands in [docs/DATASETS.md](docs/DATASETS.md). Outputs are aggregate-only; raw datasets, the workflow SQLite database, and customer content are excluded from Git.

@@ -34,7 +34,7 @@
   </section>
   <section>
     <h2>Cases</h2>
-    <table><thead><tr><th>NDR</th><th>Shipment</th><th>State</th><th>Language</th><th>Opt-out</th><th>Takeover</th><th>Action</th></tr></thead><tbody id="cases"></tbody></table>
+    <table><thead><tr><th>NDR</th><th>Shipment</th><th>Brand</th><th>Reason</th><th>State</th><th>Language</th><th>Opt-out</th><th>Takeover</th><th>Action</th></tr></thead><tbody id="cases"></tbody></table>
   </section>
   <section>
     <h2>Scheduled actions</h2>
@@ -98,7 +98,7 @@
         const body = document.querySelector('#cases'); body.replaceChildren();
         for (const item of cases) {
           const row = document.createElement('tr');
-          for (const value of [item.ndr_id,item.awb,item.state,item.language || 'unknown',item.opted_out ? 'Yes':'No',item.human_takeover ? 'Yes':'No']) {
+          for (const value of [item.ndr_id,item.awb,item.brand || '',item.reason_code || '',item.state,item.language || 'unknown',item.opted_out ? 'Yes':'No',item.human_takeover ? 'Yes':'No']) {
             const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
           }
           const action = document.createElement('td');

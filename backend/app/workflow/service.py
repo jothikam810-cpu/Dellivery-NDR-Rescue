@@ -19,7 +19,10 @@ def ingest_tms_record(
 
     def create_case(validated_record: dict):
         language = event.customer.preferred_language if event.customer else None
-        store.ingest_case(event.ndr_id, event.awb, language)
+        store.ingest_case(
+            event.ndr_id, event.awb, language,
+            brand=event.brand, reason_code=event.reason_code,
+        )
 
     result = ingest_ndr_event(
         event.ndr_id,

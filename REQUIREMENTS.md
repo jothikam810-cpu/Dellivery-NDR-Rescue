@@ -2,7 +2,7 @@
 
 ## Authority and completeness
 
-Available project sources are [`docs/source/client_brief.md`](docs/source/client_brief.md), [`docs/source/kickoff_transcript.md`](docs/source/kickoff_transcript.md), [`docs/source/README.md`](docs/source/README.md), and the saved [`docs/source/tms_api_docs.html`](docs/source/tms_api_docs.html), reconciled below with [`docs/discovery.md`](docs/discovery.md). The exact 133-checkpoint list, 2,000 NDR dataset, and 300 gold conversation dataset remain unavailable. This requirements summary does not replace the original tracker.
+Available project sources are [`docs/source/client_brief.md`](docs/source/client_brief.md), [`docs/source/kickoff_transcript.md`](docs/source/kickoff_transcript.md), [`docs/source/README.md`](docs/source/README.md), and the saved [`docs/source/tms_api_docs.html`](docs/source/tms_api_docs.html), reconciled below with [`docs/discovery.md`](docs/discovery.md). The 2,000 NDR dataset and 300 gold conversation dataset are now available locally and documented in [`docs/DATASETS.md`](docs/DATASETS.md). The exact 133-checkpoint list remains unavailable. This requirements summary does not replace the original tracker.
 
 ## Scope recorded in discovery
 
@@ -29,7 +29,7 @@ Available project sources are [`docs/source/client_brief.md`](docs/source/client
 - COD may be converted to prepaid using the TMS payment link. Do not promise discounts, refunds, or free delivery.
 - If a customer insists they did not order or refuses, mark RTO and close politely; do not argue.
 - Non-response gets one reminder, then human escalation.
-- The pilot pack README describes `ndr_events.jsonl` (2,000 events) and `sample_conversations.jsonl` (300 conversations), but those files are not present locally.
+- The pilot pack README describes `ndr_events.jsonl` (2,000 events) and `sample_conversations.jsonl` (300 conversations); both are now available under ignored `data/raw/` and validated locally.
 
 The saved TMS docs verify these methods and paths:
 
@@ -59,6 +59,13 @@ Writes accept `Idempotency-Key`. Read-only sandbox inspection additionally confi
 
 These are client targets, not measured project outcomes. Discovery also lists open questions on metric denominators, reminder timing, voice contact windows, brand permissions/escalation ownership, retention, access, and consent.
 
+## Dataset-backed requirement evidence
+
+- The local validator found 2,000 NDR records and 300 conversations with zero malformed JSON, duplicate IDs, or top-level schema errors. NDR preferred language is absent on 613 records; 21 conversations have no customer turns. See the full aggregate quality profile in `docs/DATASETS.md`.
+- All 2,000 NDR cases have been imported into the local persistent workflow DB with 2,000 pending simulated outreach jobs. A repeat import produced 2,000 duplicates and zero new cases. Raw files and runtime databases are ignored by Git.
+- Aggregate outcome evaluation is implemented. The current rules baseline scores 57.36% on 265 mapped gold action labels; 35 labels require a richer multi-dimensional outcome model. This is not held-out or production evidence.
+- Per-brand policies, live customer messages, and production rescue outcomes remain unverified; exact checkpoint reconciliation remains blocked by the unavailable source tracker.
+
 ## Blocked reconciliation
 
-Do not mark or number any of the original 133 checkpoints from this summary. Obtain the original tracker and source requirements before claiming checkpoint coverage or resuming a particular M2 checkpoint.
+Do not mark or number any of the original 133 checkpoints from this summary. Obtain the original tracker before claiming checkpoint coverage or resuming a particular numbered checkpoint. Dataset-dependent implementation can proceed from the source-backed requirements and available pilot files.
