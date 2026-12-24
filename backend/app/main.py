@@ -223,6 +223,7 @@ def simulate_customer_turn(
     case = store.get_case(ndr_id)
     if case is None:
         raise HTTPException(status_code=404, detail="Case not found")
+    from backend.app.workflow.parameters import PARAMETER_ACTIONS, collect, validate, prompt
     classified = classify_intent(turn.text)
     language = case.language or "en"
     if classified.language in {"hi", "hinglish", "ta"}:
@@ -282,7 +283,18 @@ def simulate_customer_turn(
                 "action_confirmed": False,
             }
         try:
-            case = store.confirm_pending_action(ndr_id)
+            payload = store.get_proposal(case.pending_action_id)
+            if case.pending_action in PARAMETER_ACTIONS:
+                try:
+                    payload = validate(case.pending_action, payload or {})
+                except ValueError:
+                    reply = prompt(case.pending_action, payload or {}, language)
+                    store.append_message(ndr_id, "outbound", reply, language)
+                    return {"intent": Intent.UNKNOWN.value, "language": language, "confidence": 1.0,
+                            "entities": {}, "response": reply, "action": case.pending_action,
+                            "requires_confirmation": True, "provider": "parameter_guard", "channel": "simulated",
+                            "tms_action_executed": False, "action_confirmed": False}
+            case = store.confirm_pending_action(ndr_id, payload)
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error))
         response_text = {
@@ -302,7 +314,16 @@ def simulate_customer_turn(
             "tms_action_executed": False, "action_confirmed": True,
         }
     if case.pending_action and not case.action_confirmed and is_customer_cancellation(turn.text):
-        store.cancel_pending_action(ndr_id)
+        case = store.cancel_pending_action(ndr_id)
+    if case.pending_action in PARAMETER_ACTIONS and not case.action_confirmed and classified.intent in {Intent.UNKNOWN, Intent.RESCHEDULE, Intent.ADDRESS_CORRECTION}:
+        payload = collect(case.pending_action, turn.text, store.get_proposal(case.pending_action_id))
+        store.save_proposal(ndr_id, case.pending_action_id, payload)
+        reply = prompt(case.pending_action, payload, language)
+        store.append_message(ndr_id, "outbound", reply, language)
+        return {"intent": classified.intent.value, "language": language, "confidence": 1.0,
+                "entities": {}, "response": reply, "action": case.pending_action,
+                "requires_confirmation": True, "provider": "parameter_collection", "channel": "simulated",
+                "tms_action_executed": False, "action_confirmed": False}
     context = store.conversation(ndr_id)[-10:]
     result = agent.interpret(turn.text, context)
     if result.intent.value == "stop":
@@ -318,7 +339,11 @@ def simulate_customer_turn(
             Action.RTO, Action.CORRECT_ADDRESS, Action.SCHEDULE_REATTEMPT, Action.CONVERT_PREPAID
         }:
             try:
-                store.set_pending_action(ndr_id, result.action.value)
+                pending = store.set_pending_action(ndr_id, result.action.value)
+                if result.action.value in PARAMETER_ACTIONS:
+                    payload = collect(result.action.value, turn.text, store.get_proposal(pending.pending_action_id))
+                    store.save_proposal(ndr_id, pending.pending_action_id, payload)
+                    result = result.model_copy(update={"response": prompt(result.action.value, payload, language), "language": language})
             except ValueError as error:
                 raise HTTPException(status_code=409, detail=str(error))
         store.append_message(ndr_id, "outbound", result.response, result.language)
@@ -343,10 +368,20 @@ def execute_confirmed_action(
         raise HTTPException(status_code=409, detail="No customer-confirmed action is pending")
     if case.human_takeover and case.pending_action != Action.OPT_OUT.value:
         raise HTTPException(status_code=409, detail="Human takeover blocks automated TMS actions")
+    from backend.app.workflow.parameters import PARAMETER_ACTIONS, validate
+    saved = store.get_proposal(case.pending_action_id)
+    try:
+        if case.pending_action in PARAMETER_ACTIONS and saved is None:
+            raise ValueError("Missing confirmed parameters")
+        payload = validate(case.pending_action, saved or {})
+    except ValueError:
+        raise HTTPException(status_code=409, detail="Confirmed parameters missing or invalid")
+    if request.payload and request.payload != payload:
+        raise HTTPException(status_code=409, detail="Payload differs from customer confirmation")
     key_material = f"{ndr_id}:{case.pending_action_id}".encode("utf-8")
     idempotency_key = "workflow-" + hashlib.sha256(key_material).hexdigest()[:32]
     try:
-        execute_tms_action(case.pending_action, case.awb, request.payload, idempotency_key)
+        execute_tms_action(case.pending_action, case.awb, payload, idempotency_key)
     except Exception as error:
         if getattr(error, "escalation_required", False):
             store.record_tms_action(ndr_id, case.pending_action, "uncertain")

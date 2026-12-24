@@ -111,12 +111,8 @@
       if (!item.pending_action) { panel.hidden = true; return; }
       panel.hidden = false;
       document.querySelector('#actionState').textContent = `${item.pending_action} · customer confirmation ${item.action_confirmed ? 'recorded' : 'required'}`;
-      const specs = {
-        schedule_reattempt: [['date','date'],['slot','slot'],['note','text']],
-        correct_address: [['line1','text'],['landmark','text'],['city','text'],['pincode','text']],
-        rto: [['reason','text']],
-        convert_prepaid: [], opt_out: []
-      }[item.pending_action] || [];
+      const specs = [];
+      fields.textContent = 'Execution uses the saved customer-confirmed parameters from the conversation.';
       for (const [name, type] of specs) {
         const label = document.createElement('label'); label.textContent = `${name} `;
         let input;

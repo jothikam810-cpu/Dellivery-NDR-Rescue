@@ -111,6 +111,14 @@ def test_simulated_customer_turn_uses_agent_and_persists_reply(tmp_path):
         conversation = store.conversation("ndr-chat-api")
         assert [entry["direction"] for entry in conversation] == ["inbound", "outbound"]
 
+        incomplete = client.post("/api/cases/ndr-chat-api/simulate-turn", headers=headers, json={"text":"Yes"})
+        assert incomplete.json()["action_confirmed"] is False
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        day = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+        if day.weekday() == 6: day += timedelta(days=1)
+        proposed = client.post("/api/cases/ndr-chat-api/simulate-turn", headers=headers, json={"text":f"{day} morning"})
+        assert str(day) in proposed.json()["response"]
         confirmed = client.post(
             "/api/cases/ndr-chat-api/simulate-turn",
             headers=headers,

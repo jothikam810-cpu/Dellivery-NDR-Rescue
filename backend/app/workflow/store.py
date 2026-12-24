@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import json
 from uuid import uuid4
 from contextlib import closing
 from dataclasses import dataclass
@@ -99,6 +100,9 @@ class WorkflowStore:
                     ON workflow_audit(ndr_id, created_at, id);
                 """
             )
+            db.execute("""CREATE TABLE IF NOT EXISTS action_proposals (
+                action_id TEXT PRIMARY KEY, payload TEXT NOT NULL
+            )""")
             message_columns = {
                 row["name"] for row in db.execute("PRAGMA table_info(ndr_messages)").fetchall()
             }
@@ -254,7 +258,21 @@ class WorkflowStore:
             audit_action=f"action_pending_{action}",
         )
 
-    def confirm_pending_action(self, ndr_id: str) -> Case:
+    def save_proposal(self, ndr_id: str, action_id: str, payload: dict) -> None:
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT pending_action_id, action_confirmed, state, opted_out, human_takeover FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
+            if not row or row[0] != action_id or row[1] or row[2] != "open" or row[3] or row[4]:
+                raise ValueError("Proposal is no longer editable")
+            db.execute("INSERT INTO action_proposals VALUES (?, ?) ON CONFLICT(action_id) DO UPDATE SET payload=excluded.payload", (action_id, json.dumps(payload, ensure_ascii=False)))
+            db.commit()
+
+    def get_proposal(self, action_id: str | None) -> dict | None:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT payload FROM action_proposals WHERE action_id = ?", (action_id,)).fetchone()
+            return json.loads(row[0]) if row else None
+
+    def confirm_pending_action(self, ndr_id: str, expected_payload: dict | None = None) -> Case:
         case = self._require_case(ndr_id)
         if not case.pending_action:
             raise ValueError("No pending TMS action to confirm")
@@ -262,9 +280,21 @@ class WorkflowStore:
             return case
         if case.pending_action != "opt_out" and (case.human_takeover or case.opted_out):
             raise OutreachSuppressed("Action confirmation is blocked by current case state")
-        return self._update_case(
-            ndr_id, "action_confirmed = 1", (), audit_action="customer_confirmed_tms_action"
-        )
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
+            if row["pending_action_id"] != case.pending_action_id:
+                raise ValueError("Pending action changed")
+            if case.pending_action != "opt_out" and (row["state"] != "open" or row["human_takeover"] or row["opted_out"]):
+                raise ValueError("Action is no longer confirmable")
+            if case.pending_action in {"schedule_reattempt", "correct_address", "rto"}:
+                proposal = db.execute("SELECT payload FROM action_proposals WHERE action_id = ?", (case.pending_action_id,)).fetchone()
+                if expected_payload is None or not proposal or json.loads(proposal[0]) != expected_payload:
+                    raise ValueError("Exact proposal required")
+            db.execute("UPDATE ndr_cases SET action_confirmed=1, updated_at=? WHERE ndr_id=?", (self._now(), ndr_id))
+            db.execute("INSERT INTO workflow_audit(ndr_id, action, created_at) VALUES (?, ?, ?)", (ndr_id, "customer_confirmed_tms_action", self._now()))
+            db.commit()
+        return self._require_case(ndr_id)
 
     def cancel_pending_action(self, ndr_id: str) -> Case:
         case = self._require_case(ndr_id)

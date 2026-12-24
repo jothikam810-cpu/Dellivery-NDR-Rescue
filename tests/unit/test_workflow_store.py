@@ -49,7 +49,9 @@ def test_pending_tms_action_confirmation_persists_and_unconfirmed_action_can_can
     assert restored.pending_action_id == pending.pending_action_id
     assert restored.action_confirmed is False
 
-    confirmed = store.confirm_pending_action("ndr-pending")
+    payload = {"date": "2026-12-25", "slot": "morning", "note": "Customer confirmed reattempt"}
+    store.save_proposal("ndr-pending", pending.pending_action_id, payload)
+    confirmed = store.confirm_pending_action("ndr-pending", payload)
     assert confirmed.action_confirmed is True
     with pytest.raises(ValueError, match="cannot be cancelled"):
         store.cancel_pending_action("ndr-pending")
