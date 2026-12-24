@@ -294,6 +294,46 @@ def simulate_customer_turn(
                             "entities": {}, "response": reply, "action": case.pending_action,
                             "requires_confirmation": True, "provider": "parameter_guard", "channel": "simulated",
                             "tms_action_executed": False, "action_confirmed": False}
+            if case.pending_action == Action.CORRECT_ADDRESS.value:
+                from backend.app.integrations.tms.client import validate_pincode
+                try:
+                    checked = validate_pincode(payload["pincode"])
+                except Exception:
+                    reply = {
+                        "en": "Address verification is temporarily unavailable. Please try confirming again shortly.",
+                        "hi": "??? ?? ???? ??? ?????? ???? ??? ????? ????? ??? ??? ?????? ?????",
+                        "hinglish": "Address verification abhi available nahi hai. Thodi der baad confirm karein.",
+                        "ta": "?????? ??????????? ??????? ?????????????. ?????? ????? ??????? ?????????????????.",
+                    }.get(language, "Address verification is temporarily unavailable.")
+                else:
+                    if (
+                        checked.get("pincode") == payload["pincode"]
+                        and checked.get("valid") is True
+                        and checked.get("serviceable") is True
+                    ):
+                        reply = None
+                    else:
+                        reply = {
+                            "en": "This pincode is invalid or not serviceable. Please provide a corrected six-digit pincode.",
+                            "hi": "?? ?????? ?????? ?? ?? ???? ?????? ???? ??? ????? ??? ?? ????? ?? ?????? ????",
+                            "hinglish": "Yeh pincode valid ya serviceable nahi hai. Sahi six-digit pincode batayein.",
+                            "ta": "???? ?????? ???????? ???????? ?????? ???? ?????. ?????? ??? ????? ?????????? ?????????.",
+                        }.get(language, "Please provide a serviceable six-digit pincode.")
+                if reply is not None:
+                    store.append_message(ndr_id, "outbound", reply, language)
+                    return {
+                        "intent": Intent.UNKNOWN.value,
+                        "language": language,
+                        "confidence": 1.0,
+                        "entities": {},
+                        "response": reply,
+                        "action": case.pending_action,
+                        "requires_confirmation": True,
+                        "provider": "pincode_serviceability_guard",
+                        "channel": "simulated",
+                        "tms_action_executed": False,
+                        "action_confirmed": False,
+                    }
             case = store.confirm_pending_action(ndr_id, payload)
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error))
