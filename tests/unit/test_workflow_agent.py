@@ -100,6 +100,21 @@ def test_invalid_provider_output_uses_deterministic_fallback():
 
     assert result.action is Action.OPT_OUT
     assert result.response is None
+    assert result.provider == "rules_fallback"
+
+
+def test_non_object_provider_output_uses_deterministic_fallback():
+    class StringProvider:
+        def interpret(self, *args, **kwargs):
+            return "not a structured object"
+
+    agent = NdrAgent(StringProvider())
+
+    result = agent.interpret("STOP")
+
+    assert result.action is Action.OPT_OUT
+    assert result.response is None
+    assert result.provider == "rules_fallback"
 
 
 @pytest.mark.parametrize(
