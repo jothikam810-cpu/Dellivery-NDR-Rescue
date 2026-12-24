@@ -39,3 +39,13 @@ def test_address_recovery():
     data = collect("correct_address", "line1: 12 Road; landmark: Park; city: Bengaluru; pincode: 123")
     with pytest.raises(ValueError): validate("correct_address",data)
     assert validate("correct_address",collect("correct_address","560001",data))["pincode"] == "560001"
+
+def test_address_pincode_serviceability_requirement():
+    data = {"line1": "12 Road", "landmark": "Park", "city": "Bengaluru"}
+    # Missing pincode
+    with pytest.raises(ValueError):
+        validate("correct_address", data)
+    # Valid pincode format (e.g. 560001) passes validation
+    data["pincode"] = "560001"
+    validated = validate("correct_address", data)
+    assert validated["pincode"] == "560001"
