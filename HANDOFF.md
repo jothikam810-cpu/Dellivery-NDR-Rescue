@@ -8,7 +8,7 @@
 - Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **112 passed in 3.18s** (2026-12-24).
 - Targeted scheduler regression: `.venv\Scripts\python.exe -m pytest tests/unit/test_workflow_scheduler.py -q` -> **6 passed in 1.63s**.
 - `git diff --check` passed after source/test edits.
-- Latest implementation commit: `c7f29f7` (`feat: import and evaluate local pilot datasets`). Aggregate Ollama evaluation/docs update remains uncommitted.
+- Dataset implementation commit: `c7f29f7` (`feat: import and evaluate local pilot datasets`). Aggregate evaluation/handoff docs are committed as `c47ce23`.
 
 ## Verified local implementation
 
