@@ -84,7 +84,12 @@ class AgentResult(BaseModel):
     fallback_reason: str | None = None
 
 
-_PROHIBITED_PROMISES = ("refund", "discount", "free delivery", "waive the fee")
+_PROHIBITED_PROMISES = (
+    "refund", "discount", "free delivery", "waive the fee",
+    "रिफंड", "पैसे वापस", "छूट", "मुफ्त डिलीवरी", "निःशुल्क डिलीवरी", "शुल्क माफ",
+    "paise wapas", "chhoot", "muft delivery",
+    "பணம் திரும்ப", "தள்ளுபடி", "இலவச டெலிவரி", "கட்டணம் தள்ளுபடி",
+)
 
 
 class NdrAgent:

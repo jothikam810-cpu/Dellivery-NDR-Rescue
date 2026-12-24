@@ -63,6 +63,25 @@ def test_prohibited_model_promise_is_replaced_by_safe_template():
     assert result.requires_confirmation is True
 
 
+@pytest.mark.parametrize(
+    "response",
+    [
+        "आपको पैसे वापस मिलेंगे और छूट मिलेगी।",
+        "Ungalukku இலவச டெலிவரி கிடைக்கும்.",
+        "Aapko muft delivery aur chhoot milegi.",
+    ],
+)
+def test_prohibited_promises_are_rejected_in_supported_languages(response):
+    agent = NdrAgent(StubProvider(output(Intent.PREPAID, response)))
+
+    result = agent.interpret("Please change this shipment to prepaid")
+
+    assert not any(term in result.response.casefold() for term in (
+        "पैसे वापस", "छूट", "இலவச டெலிவரி", "muft delivery", "chhoot",
+    ))
+    assert "payment link" in result.response.casefold()
+
+
 def test_provider_failure_uses_rules_fallback_and_does_not_fail_request():
     agent = NdrAgent(StubProvider(error=TimeoutError("mock local model timeout")))
 
