@@ -58,6 +58,60 @@ def test_opt_out_before_due_suppresses_scheduled_outreach(tmp_path):
     assert store.list_jobs("ndr-opt")[0].state == "completed"
 
 
+def test_escalation_requires_a_reminder_due_no_later_than_escalation(tmp_path):
+    store = WorkflowStore(tmp_path / "scheduler.sqlite3")
+    store.ingest_case("ndr-reminder-order", "awb-reminder-order")
+    scheduler = WorkflowScheduler(store)
+    now = datetime.now(timezone.utc)
+
+    with pytest.raises(ValueError, match="reminder must be scheduled"):
+        scheduler.schedule_escalation("ndr-reminder-order", due_at=now + timedelta(minutes=10))
+
+    scheduler.schedule_reminder("ndr-reminder-order", due_at=now + timedelta(minutes=15))
+    with pytest.raises(ValueError, match="due after its reminder"):
+        scheduler.schedule_escalation("ndr-reminder-order", due_at=now + timedelta(minutes=10))
+
+
+def test_escalation_is_suppressed_after_human_takeover(tmp_path):
+    store = WorkflowStore(tmp_path / "scheduler.sqlite3")
+    store.ingest_case("ndr-takeover-escalation", "awb-takeover-escalation")
+    scheduler = WorkflowScheduler(store)
+    due = datetime.now(timezone.utc) - timedelta(seconds=1)
+    scheduler.schedule_reminder("ndr-takeover-escalation", due_at=due)
+    store.mark_reminder_sent("ndr-takeover-escalation")
+    scheduler.schedule_escalation("ndr-takeover-escalation", due_at=due)
+    store.set_human_takeover("ndr-takeover-escalation", True)
+
+    assert scheduler.run_once() == 3
+    assert store.get_case("ndr-takeover-escalation").state == "open"
+
+
+def test_escalation_waits_if_reminder_delivery_fails(tmp_path, monkeypatch):
+    store = WorkflowStore(tmp_path / "scheduler.sqlite3")
+    store.ingest_case("ndr-reminder-failure", "awb-reminder-failure")
+    scheduler = WorkflowScheduler(store)
+    scheduler.run_once()
+    due = datetime.now(timezone.utc) - timedelta(seconds=1)
+    scheduler.schedule_reminder("ndr-reminder-failure", due_at=due)
+    scheduler.schedule_escalation("ndr-reminder-failure", due_at=due)
+
+    original = scheduler.channel.deliver
+
+    def fail_reminder(job, text, language):
+        if job.kind == "reminder":
+            raise TimeoutError("simulated reminder channel failure")
+        return original(job, text, language)
+
+    monkeypatch.setattr(scheduler.channel, "deliver", fail_reminder)
+    assert scheduler.run_once() == 0
+    case = store.get_case("ndr-reminder-failure")
+    jobs = {job.kind: job for job in store.list_jobs("ndr-reminder-failure")}
+    assert case.state == "open"
+    assert case.reminder_sent is False
+    assert jobs["reminder"].state == "pending"
+    assert jobs["escalate"].state == "pending"
+
+
 def test_claim_lease_recovers_after_restart_and_prevents_early_claim(tmp_path):
     path = tmp_path / "scheduler.sqlite3"
     store = WorkflowStore(path)

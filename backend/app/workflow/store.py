@@ -246,6 +246,28 @@ class WorkflowStore:
                     raise ValueError("Job key is already bound to a different scheduled action")
                 db.commit()
                 return self._to_job(row)
+            if kind == "escalate":
+                case = db.execute(
+                    "SELECT state, opted_out, human_takeover, reminder_sent FROM ndr_cases WHERE ndr_id = ?",
+                    (ndr_id,),
+                ).fetchone()
+                if case is None:
+                    db.rollback()
+                    raise KeyError(ndr_id)
+                if case["state"] != "open" or case["opted_out"] or case["human_takeover"]:
+                    db.rollback()
+                    raise ValueError("Escalation is blocked by the current case state")
+                if not case["reminder_sent"]:
+                    reminder = db.execute(
+                        "SELECT due_at, state FROM workflow_jobs WHERE ndr_id = ? AND kind = 'reminder'",
+                        (ndr_id,),
+                    ).fetchone()
+                    if reminder is None or reminder["state"] not in {"pending", "running"}:
+                        db.rollback()
+                        raise ValueError("A reminder must be scheduled and delivered before escalation")
+                    if reminder["due_at"] > due:
+                        db.rollback()
+                        raise ValueError("Escalation must be due after its reminder")
             db.execute(
                 "INSERT INTO workflow_jobs (job_key, ndr_id, kind, due_at, state, created_at, updated_at) "
                 "VALUES (?, ?, ?, ?, 'pending', ?, ?)",
@@ -274,7 +296,7 @@ class WorkflowStore:
             rows = db.execute(
                 "SELECT job_key FROM workflow_jobs WHERE due_at <= ? AND "
                 "(state = 'pending' OR (state = 'running' AND lease_until <= ?)) "
-                "ORDER BY due_at LIMIT ?",
+                "ORDER BY due_at, CASE kind WHEN 'reminder' THEN 0 WHEN 'escalate' THEN 1 ELSE 2 END LIMIT ?",
                 (now_text, now_text, limit),
             ).fetchall()
             keys = [row["job_key"] for row in rows]

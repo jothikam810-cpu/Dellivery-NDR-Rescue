@@ -5,7 +5,8 @@
 - Milestone: M2 continuation per owner; exact original checkpoint number unavailable because the 133-checkpoint tracker is missing. No original checkpoint is marked verified.
 - Eight enhancements: 0/8 verified; tracked separately in `ENHANCEMENTS.md`.
 - Dataset commit `c7f29f7`; baseline evaluation docs `c47ce23`; explicit abusive-close/split feature commit `775bec4`.
-- Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **119 passed in 3.57s**. No failures or blocked tests.
+- Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **122 passed in 3.56s**. No failures or blocked tests.
+- Current bounded task: persistent reminder-before-escalation guard; targeted scheduler suite passes 9 tests and full regression passes.
 - Completed bounded task: deterministic multilingual explicit-abuse guard, structured `abusive_customer` model intent, STOP precedence, one polite final reply, case closure and human-takeover suppression. The deterministic SHA-256 language/action split is implemented and tested.
 
 ## Verified work and data evidence
@@ -17,6 +18,7 @@
 - Import created 2,000 local workflow cases and 2,000 pending simulated outreach jobs. Repeat import: 0 new / 2,000 duplicates / 0 invalid. Only identifiers, language, brand and reason are imported; contact/address/item/conversation text is excluded from import journal/case rows.
 - Pre-close baseline: rules 57.36% (152/265), local Ollama 66.42% (176/265), STOP/no-promise 32/32. These are not held-out scores. After the close action change, rules score is 51.32% (136/265), close_politely 0/20; current 300-record local-agent score not measured. See `EVALUATION.md`.
 - Current local model on post-hoc 62-record partition: 61.82% (34/55); STOP/no-promise 7/7; p50 3,013ms/p95 4,384ms. The split is exploratory because all labels were inspected before it was created.
+- Escalation now requires reminder delivery or a prior due reminder job; failure retries leave case open; same-time jobs claim reminders first; operator takeover/STOP suppress escalation.
 
 ## Blockers and limits
 
@@ -28,7 +30,7 @@
 
 ## Exact next task
 
-Review and commit the polite-close/split code, tests and updated requirements/evaluation/handoff docs, excluding raw data, `.env`, runtime DBs and `docs/source/`. Next improve Hindi/close_politely on development records only; do not describe the post-hoc split as independent holdout evidence. Request new untouched labeled data only if available.
+Review and commit the reminder/escalation guard and regression tests with updated progress/handoff, excluding raw data, `.env`, runtime DBs and `docs/source/`. Continue remaining source-backed requirements; request new untouched labels only if available before any independent holdout claim.
 
 ## Continuation commands (PowerShell)
 

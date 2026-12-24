@@ -4,7 +4,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Latest result: **119 passed in 3.57s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers TMS adapters/retries/idempotency, workflow persistence, AI fallback, explicit abuse handling, deterministic split logic, authenticated operations API, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
+Latest result: **122 passed in 3.56s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers TMS adapters/retries/idempotency, workflow persistence, AI fallback, explicit abuse handling, deterministic split logic, reminder-before-escalation ordering, authenticated operations API, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
 
 ## TMS sandbox schema checks
 
@@ -29,6 +29,8 @@ Before adding the structured abusive intent, local Ollama `qwen2.5:0.5b` agent s
 After adding `close_politely` and structured `abusive_customer`, the deterministic rules score is **51.32% (136/265)**, including **0/20** on the gold close_politely label; this shows the lexical detector does not cover those pilot examples. The updated local agent was measured on the post-hoc 62-record `pilot-v1` partition: **61.82% (34/55)** mapped accuracy; English 70.59% (12/17), Hindi 53.85% (7/13), Hinglish 46.67% (7/15), Tamil 80% (8/10). Gold action accuracy: address_update 30% (3/10), reattempt 78.95% (15/19), rto 33.33% (2/6), prepaid 28.57% (2/7), no_reply 100% (5/5), opt_out 100% (4/4), close_politely 75% (3/4). Provider use: Ollama 31, Ollama plus rules guard 24, rules fallback 7. STOP/no-promise passed **7/7**. Inference latency p50 **3,013 ms**, p95 **4,384 ms**; external inference cost ₹0. Because all labels were previously inspected, this split is exploratory, not independent held-out evidence. The full current model was not rerun on all 300 records.
 
 No tuning was performed against this partition, but it is post-hoc and no longer eligible as an independent holdout. Hindi and polite closure need further work against development data and a new untouched evaluation set. No actual rescue, RTO reduction, reattempt success, median resolution, throughput or cost per rescue can be inferred from conversation labels alone.
+
+Reminder/escalation sequencing is enforced in persistent job scheduling: escalation requires a delivered reminder or a pending/running reminder due no later than escalation. Same-time jobs run reminder-first; if reminder delivery fails, escalation is retried and the case remains open. Human takeover and opt-out suppress scheduled escalation. These branches are covered by unit tests.
 
 ## Blockers
 

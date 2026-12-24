@@ -56,7 +56,10 @@ class WorkflowScheduler:
             try:
                 if job.kind == "escalate":
                     case = self.store.get_case(job.ndr_id)
-                    if case and not case.opted_out:
+                    if case and not case.opted_out and not case.human_takeover and case.state == "open" and not case.reminder_sent:
+                        self.store.retry_job(job.key, RuntimeError("Reminder has not been delivered"))
+                        continue
+                    if case and not case.opted_out and not case.human_takeover and case.state == "open":
                         self.store.set_state(job.ndr_id, "escalated")
                     self.store.finish_job(job.key)
                 else:

@@ -30,6 +30,7 @@ Available project sources are [`docs/source/client_brief.md`](docs/source/client
 - If a customer insists they did not order or refuses, mark RTO and close politely; do not argue.
 - For explicit abusive language, send one brief localized polite closing and end automated handling; STOP still suppresses the final reply, and an active human takeover suppresses all automated replies.
 - Non-response gets one reminder, then human escalation.
+- Escalation requires a delivered reminder or a pending/running reminder job due no later than escalation; failed reminder delivery keeps escalation pending. Active human takeover and opt-out suppress scheduled escalation.
 - The pilot pack README describes `ndr_events.jsonl` (2,000 events) and `sample_conversations.jsonl` (300 conversations); both are now available under ignored `data/raw/` and validated locally.
 
 The saved TMS docs verify these methods and paths:
