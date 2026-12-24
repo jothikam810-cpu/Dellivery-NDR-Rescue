@@ -4,7 +4,7 @@
 
 - Milestone: M2 continuation per owner; exact original checkpoint number unavailable because the 133-checkpoint tracker is missing. No original checkpoint is marked verified.
 - Eight enhancements: 0/8 verified; tracked separately in `ENHANCEMENTS.md`.
-- Dataset commit `c7f29f7`; baseline evaluation docs `c47ce23`. Current explicit abusive-close feature and updated requirement/evaluation docs are uncommitted pending final staged-content scan/commit.
+- Dataset commit `c7f29f7`; baseline evaluation docs `c47ce23`; explicit abusive-close/split feature commit `775bec4`.
 - Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **119 passed in 3.57s**. No failures or blocked tests.
 - Completed bounded task: deterministic multilingual explicit-abuse guard, structured `abusive_customer` model intent, STOP precedence, one polite final reply, case closure and human-takeover suppression. The deterministic SHA-256 language/action split is implemented and tested.
 
