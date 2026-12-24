@@ -1,0 +1,434 @@
+"""Local persistent case state with deterministic outreach safeguards."""
+
+from __future__ import annotations
+
+import sqlite3
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+class OutreachSuppressed(RuntimeError):
+    """Automated outbound communication is disallowed for this case."""
+
+
+@dataclass(frozen=True)
+class Case:
+    ndr_id: str
+    awb: str
+    state: str
+    opted_out: bool
+    human_takeover: bool
+    reminder_sent: bool
+    language: str | None
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True)
+class ScheduledJob:
+    key: str
+    ndr_id: str
+    kind: str
+    due_at: str
+    state: str
+    attempts: int
+
+
+class WorkflowStore:
+    """SQLite-backed NDR cases and conversation history."""
+
+    def __init__(self, database_path: str | Path):
+        self.database_path = str(database_path)
+        with closing(self._connect()) as db:
+            db.executescript(
+                """
+                PRAGMA foreign_keys = ON;
+                CREATE TABLE IF NOT EXISTS ndr_cases (
+                    ndr_id TEXT PRIMARY KEY,
+                    awb TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK (state IN ('open', 'resolved', 'escalated')),
+                    opted_out INTEGER NOT NULL DEFAULT 0 CHECK (opted_out IN (0,1)),
+                    human_takeover INTEGER NOT NULL DEFAULT 0 CHECK (human_takeover IN (0,1)),
+                    reminder_sent INTEGER NOT NULL DEFAULT 0 CHECK (reminder_sent IN (0,1)),
+                    language TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS ndr_messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ndr_id TEXT NOT NULL REFERENCES ndr_cases(ndr_id),
+                    direction TEXT NOT NULL CHECK (direction IN ('inbound','outbound','internal')),
+                    body TEXT NOT NULL,
+                    language TEXT,
+                    created_at TEXT NOT NULL,
+                    job_key TEXT UNIQUE
+                );
+                CREATE INDEX IF NOT EXISTS idx_ndr_messages_case_time
+                    ON ndr_messages(ndr_id, created_at, id);
+                CREATE TABLE IF NOT EXISTS workflow_jobs (
+                    job_key TEXT PRIMARY KEY,
+                    ndr_id TEXT NOT NULL REFERENCES ndr_cases(ndr_id),
+                    kind TEXT NOT NULL CHECK (kind IN ('outreach','reminder','escalate')),
+                    due_at TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK (state IN ('pending','running','completed','failed')),
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    lease_until TEXT,
+                    last_error_type TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_workflow_jobs_due
+                    ON workflow_jobs(state, due_at, lease_until);
+                CREATE TABLE IF NOT EXISTS workflow_audit (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ndr_id TEXT,
+                    action TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_workflow_audit_case_time
+                    ON workflow_audit(ndr_id, created_at, id);
+                """
+            )
+            message_columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(ndr_messages)").fetchall()
+            }
+            if "job_key" not in message_columns:
+                db.execute("ALTER TABLE ndr_messages ADD COLUMN job_key TEXT")
+                db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_ndr_messages_job ON ndr_messages(job_key)")
+
+    def _connect(self):
+        db = sqlite3.connect(self.database_path, timeout=10, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        return db
+
+    @staticmethod
+    def _now():
+        return datetime.now(timezone.utc).isoformat()
+
+    def ingest_case(self, ndr_id: str, awb: str, language: str | None = None) -> tuple[Case, bool]:
+        if not ndr_id or not awb:
+            raise ValueError("NDR ID and AWB are required")
+        now = self._now()
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            old = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
+            if old:
+                if old["awb"] != awb:
+                    db.rollback()
+                    raise ValueError("NDR identifier is already associated with a different AWB")
+                db.commit()
+                return self._to_case(old), False
+            db.execute(
+                "INSERT INTO ndr_cases (ndr_id, awb, state, language, created_at, updated_at) "
+                "VALUES (?, ?, 'open', ?, ?, ?)",
+                (ndr_id, awb, language, now, now),
+            )
+            db.execute(
+                "INSERT INTO workflow_jobs "
+                "(job_key, ndr_id, kind, due_at, state, created_at, updated_at) "
+                "VALUES (?, ?, 'outreach', ?, 'pending', ?, ?)",
+                (f"outreach:{ndr_id}", ndr_id, now, now, now),
+            )
+            self._audit(db, ndr_id, "case_created", now)
+            row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
+            db.commit()
+            return self._to_case(row), True
+
+    def get_case(self, ndr_id: str) -> Case | None:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
+            return self._to_case(row) if row else None
+
+    def list_cases(self, state: str | None = None) -> list[Case]:
+        with closing(self._connect()) as db:
+            if state is None:
+                rows = db.execute("SELECT * FROM ndr_cases ORDER BY created_at").fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT * FROM ndr_cases WHERE state = ? ORDER BY created_at", (state,)
+                ).fetchall()
+            return [self._to_case(row) for row in rows]
+
+    def set_language(self, ndr_id: str, language: str) -> Case:
+        return self._update_case(ndr_id, "language = ?", (language,), audit_action="language_updated")
+
+    def set_opt_out(self, ndr_id: str) -> Case:
+        return self._update_case(ndr_id, "opted_out = 1", (), audit_action="opt_out_recorded")
+
+    def set_human_takeover(self, ndr_id: str, active: bool = True) -> Case:
+        action = "human_takeover_started" if active else "human_takeover_released"
+        return self._update_case(ndr_id, "human_takeover = ?", (int(active),), audit_action=action)
+
+    def mark_reminder_sent(self, ndr_id: str) -> Case:
+        case = self._require_case(ndr_id)
+        if case.reminder_sent:
+            return case
+        if case.opted_out or case.human_takeover or case.state != "open":
+            raise OutreachSuppressed("Reminder is blocked by current case state")
+        return self._update_case(ndr_id, "reminder_sent = 1", (), audit_action="reminder_sent")
+
+    def set_state(self, ndr_id: str, state: str) -> Case:
+        if state not in {"open", "resolved", "escalated"}:
+            raise ValueError("Unsupported case state")
+        return self._update_case(ndr_id, "state = ?", (state,), audit_action=f"state_{state}")
+
+    def append_message(
+        self,
+        ndr_id: str,
+        direction: str,
+        body: str,
+        language: str | None = None,
+    ) -> int:
+        if direction not in {"inbound", "outbound", "internal"}:
+            raise ValueError("Unsupported message direction")
+        if not body.strip():
+            raise ValueError("Message body cannot be empty")
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
+            if row is None:
+                db.rollback()
+                raise KeyError(ndr_id)
+            if direction == "outbound" and (row["opted_out"] or row["human_takeover"] or row["state"] != "open"):
+                db.rollback()
+                raise OutreachSuppressed("Automated outbound message is blocked by case state")
+            now = self._now()
+            cursor = db.execute(
+                "INSERT INTO ndr_messages (ndr_id, direction, body, language, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (ndr_id, direction, body, language, now),
+            )
+            db.execute("UPDATE ndr_cases SET updated_at = ? WHERE ndr_id = ?", (now, ndr_id))
+            self._audit(db, ndr_id, f"message_{direction}", now)
+            db.commit()
+            return int(cursor.lastrowid)
+
+    def conversation(self, ndr_id: str) -> list[dict]:
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                "SELECT direction, body, language, created_at FROM ndr_messages "
+                "WHERE ndr_id = ? ORDER BY created_at, id",
+                (ndr_id,),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def schedule_job(self, key: str, ndr_id: str, kind: str, due_at: datetime) -> ScheduledJob:
+        if kind not in {"outreach", "reminder", "escalate"}:
+            raise ValueError("Unsupported scheduled action")
+        if not key.strip():
+            raise ValueError("Job key is required")
+        if due_at.tzinfo is None:
+            raise ValueError("Scheduled time must include a timezone")
+        due = due_at.astimezone(timezone.utc).isoformat()
+        now = self._now()
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM workflow_jobs WHERE job_key = ?", (key,)).fetchone()
+            if row:
+                if row["ndr_id"] != ndr_id or row["kind"] != kind or row["due_at"] != due:
+                    db.rollback()
+                    raise ValueError("Job key is already bound to a different scheduled action")
+                db.commit()
+                return self._to_job(row)
+            db.execute(
+                "INSERT INTO workflow_jobs (job_key, ndr_id, kind, due_at, state, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, 'pending', ?, ?)",
+                (key, ndr_id, kind, due, now, now),
+            )
+            self._audit(db, ndr_id, f"scheduled_{kind}", now)
+            row = db.execute("SELECT * FROM workflow_jobs WHERE job_key = ?", (key,)).fetchone()
+            db.commit()
+            return self._to_job(row)
+
+    def claim_due_jobs(
+        self,
+        *,
+        now: datetime | None = None,
+        lease_seconds: int = 60,
+        limit: int = 50,
+    ) -> list[ScheduledJob]:
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None or lease_seconds <= 0 or limit <= 0:
+            raise ValueError("A timezone-aware clock and positive lease/limit are required")
+        current = current.astimezone(timezone.utc)
+        now_text = current.isoformat()
+        lease = datetime.fromtimestamp(current.timestamp() + lease_seconds, timezone.utc).isoformat()
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT job_key FROM workflow_jobs WHERE due_at <= ? AND "
+                "(state = 'pending' OR (state = 'running' AND lease_until <= ?)) "
+                "ORDER BY due_at LIMIT ?",
+                (now_text, now_text, limit),
+            ).fetchall()
+            keys = [row["job_key"] for row in rows]
+            for key in keys:
+                db.execute(
+                    "UPDATE workflow_jobs SET state = 'running', attempts = attempts + 1, "
+                    "lease_until = ?, updated_at = ? WHERE job_key = ?",
+                    (lease, now_text, key),
+                )
+            claimed = [
+                self._to_job(db.execute("SELECT * FROM workflow_jobs WHERE job_key = ?", (key,)).fetchone())
+                for key in keys
+            ]
+            db.commit()
+            return claimed
+
+    def finish_job(self, key: str) -> ScheduledJob:
+        return self._update_job(key, "state = 'completed', lease_until = NULL, last_error_type = NULL", ())
+
+    def retry_job(self, key: str, error: BaseException, *, max_attempts: int = 5) -> ScheduledJob:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT attempts FROM workflow_jobs WHERE job_key = ?", (key,)).fetchone()
+            if row is None:
+                raise KeyError(key)
+            attempts = row["attempts"]
+            state = "pending" if attempts < max_attempts else "failed"
+            delay = min(300, 2 ** max(1, attempts))
+            due_at = datetime.now(timezone.utc).timestamp() + delay
+            due_text = datetime.fromtimestamp(due_at, timezone.utc).isoformat()
+            return self._update_job(
+                key,
+                "state = ?, due_at = ?, lease_until = NULL, last_error_type = ?",
+                (state, due_text, type(error).__name__),
+            )
+
+    def commit_job_message(self, key: str, body: str, language: str | None = None) -> bool:
+        """Atomically persist a simulated send and complete its scheduled job."""
+        now = self._now()
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            job = db.execute("SELECT * FROM workflow_jobs WHERE job_key = ?", (key,)).fetchone()
+            if job is None:
+                db.rollback()
+                raise KeyError(key)
+            if job["state"] == "completed":
+                db.commit()
+                return False
+            if job["state"] != "running":
+                db.rollback()
+                raise ValueError("Scheduled job must be claimed before delivery")
+            case = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (job["ndr_id"],)).fetchone()
+            if case is None:
+                db.rollback()
+                raise KeyError(job["ndr_id"])
+            if case["opted_out"] or case["human_takeover"] or case["state"] != "open":
+                db.execute(
+                    "UPDATE workflow_jobs SET state = 'completed', lease_until = NULL, updated_at = ? "
+                    "WHERE job_key = ?",
+                    (now, key),
+                )
+                self._audit(db, job["ndr_id"], "scheduled_outbound_suppressed", now)
+                db.commit()
+                return False
+            if job["kind"] == "reminder" and case["reminder_sent"]:
+                db.execute(
+                    "UPDATE workflow_jobs SET state = 'completed', lease_until = NULL, updated_at = ? "
+                    "WHERE job_key = ?",
+                    (now, key),
+                )
+                self._audit(db, job["ndr_id"], "duplicate_reminder_suppressed", now)
+                db.commit()
+                return False
+            db.execute(
+                "INSERT OR IGNORE INTO ndr_messages (ndr_id, direction, body, language, created_at, job_key) "
+                "VALUES (?, 'outbound', ?, ?, ?, ?)",
+                (job["ndr_id"], body, language, now, key),
+            )
+            db.execute("UPDATE ndr_cases SET updated_at = ? WHERE ndr_id = ?", (now, job["ndr_id"]))
+            if job["kind"] == "reminder":
+                db.execute("UPDATE ndr_cases SET reminder_sent = 1, updated_at = ? WHERE ndr_id = ?", (now, job["ndr_id"]))
+            db.execute(
+                "UPDATE workflow_jobs SET state = 'completed', lease_until = NULL, updated_at = ? "
+                "WHERE job_key = ?",
+                (now, key),
+            )
+            self._audit(db, job["ndr_id"], f"scheduled_{job['kind']}_delivered", now)
+            db.commit()
+            return True
+
+    def list_jobs(self, ndr_id: str | None = None) -> list[ScheduledJob]:
+        with closing(self._connect()) as db:
+            if ndr_id is None:
+                rows = db.execute("SELECT * FROM workflow_jobs ORDER BY due_at").fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT * FROM workflow_jobs WHERE ndr_id = ? ORDER BY due_at", (ndr_id,)
+                ).fetchall()
+            return [self._to_job(row) for row in rows]
+
+    def _update_job(self, key: str, assignment: str, params: tuple) -> ScheduledJob:
+        with closing(self._connect()) as db:
+            cursor = db.execute(
+                f"UPDATE workflow_jobs SET {assignment}, updated_at = ? WHERE job_key = ?",
+                (*params, self._now(), key),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(key)
+            return self._to_job(db.execute("SELECT * FROM workflow_jobs WHERE job_key = ?", (key,)).fetchone())
+
+    def _require_case(self, ndr_id: str) -> Case:
+        case = self.get_case(ndr_id)
+        if case is None:
+            raise KeyError(ndr_id)
+        return case
+
+    def _update_case(
+        self, ndr_id: str, assignment: str, params: tuple, *, audit_action: str | None = None
+    ) -> Case:
+        now = self._now()
+        with closing(self._connect()) as db:
+            cursor = db.execute(
+                f"UPDATE ndr_cases SET {assignment}, updated_at = ? WHERE ndr_id = ?",
+                (*params, now, ndr_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError(ndr_id)
+            if audit_action:
+                self._audit(db, ndr_id, audit_action, self._now())
+            row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
+            return self._to_case(row)
+
+    def audit_entries(self, ndr_id: str) -> list[dict]:
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                "SELECT action, created_at FROM workflow_audit WHERE ndr_id = ? ORDER BY id",
+                (ndr_id,),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    @staticmethod
+    def _audit(db: sqlite3.Connection, ndr_id: str, action: str, timestamp: str) -> None:
+        db.execute(
+            "INSERT INTO workflow_audit (ndr_id, action, created_at) VALUES (?, ?, ?)",
+            (ndr_id, action, timestamp),
+        )
+
+    @staticmethod
+    def _to_case(row: sqlite3.Row) -> Case:
+        return Case(
+            ndr_id=row["ndr_id"],
+            awb=row["awb"],
+            state=row["state"],
+            opted_out=bool(row["opted_out"]),
+            human_takeover=bool(row["human_takeover"]),
+            reminder_sent=bool(row["reminder_sent"]),
+            language=row["language"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    @staticmethod
+    def _to_job(row: sqlite3.Row) -> ScheduledJob:
+        return ScheduledJob(
+            key=row["job_key"],
+            ndr_id=row["ndr_id"],
+            kind=row["kind"],
+            due_at=row["due_at"],
+            state=row["state"],
+            attempts=row["attempts"],
+        )

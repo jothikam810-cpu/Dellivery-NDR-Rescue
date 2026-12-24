@@ -1,0 +1,12 @@
+{
+  "awb": "awb-fixture-001",
+  "status": "NDR",
+  "timeline": [
+    {"at": "2026-12-23T10:00:00+05:30", "event": "ndr_created", "detail": "fixture event"}
+  ],
+  "address": {"line1": "1 Test Street", "city": "Test City", "pincode": "000000"},
+  "payment_mode": "COD",
+  "cod_amount": 1000,
+  "next_attempt": null,
+  "opted_out": false
+}

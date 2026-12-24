@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dellivery NDR Rescue Operations</title>
+  <style>
+    :root { color-scheme: light; font: 16px system-ui, sans-serif; background: #f4f6f8; color: #182230; }
+    body { max-width: 1100px; margin: 32px auto; padding: 0 20px; }
+    header, section { background: white; border: 1px solid #d8dee7; border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+    h1 { margin: 0 0 6px; } .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    input, select, button { font:inherit; padding:8px 10px; border:1px solid #aab4c2; border-radius:6px; }
+    button { cursor:pointer; background:#155eef; color:white; border-color:#155eef; } button.secondary { background:white; color:#182230; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; } th,td { text-align:left; padding:10px; border-bottom:1px solid #e4e8ee; }
+    .muted { color:#5b6675; } #message { min-height:24px; color:#a4262c; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>NDR Rescue Operations</h1>
+    <div class="muted">Local pilot dashboard. Rescue outcomes require confirmed TMS delivery data.</div>
+  </header>
+  <section>
+    <div class="row">
+      <label>Operator token <input id="token" type="password" autocomplete="off"></label>
+      <label>State <select id="state"><option value="">All</option><option>open</option><option>escalated</option><option>resolved</option></select></label>
+      <button id="sync" class="secondary">Sync TMS NDRs</button>
+      <button id="refresh">Refresh</button>
+    </div>
+    <div id="message" role="status"></div>
+  </section>
+  <section>
+    <h2>Case metrics</h2><div id="metrics" class="muted">Enter an operator token and refresh.</div>
+  </section>
+  <section>
+    <h2>Cases</h2>
+    <table><thead><tr><th>NDR</th><th>Shipment</th><th>State</th><th>Language</th><th>Opt-out</th><th>Takeover</th><th>Action</th></tr></thead><tbody id="cases"></tbody></table>
+  </section>
+  <section>
+    <h2>Scheduled actions</h2>
+    <table><thead><tr><th>NDR</th><th>Action</th><th>Due</th><th>State</th><th>Attempts</th></tr></thead><tbody id="jobs"></tbody></table>
+  </section>
+  <section>
+    <h2>Conversation</h2>
+    <pre id="conversation" class="muted">Select a case to view its history.</pre>
+    <div class="row"><textarea id="turn" rows="3" cols="70" maxlength="4000" placeholder="Enter a synthetic customer reply for the simulated channel"></textarea><button id="sendTurn">Simulate customer reply</button></div>
+    <div class="muted">Simulation uses local inference when available, otherwise the deterministic fallback. No live message is sent.</div>
+  </section>
+  <script>
+    const token = document.querySelector('#token');
+    const message = document.querySelector('#message');
+    let activeNdr = null;
+    const auth = () => ({Authorization: `Bearer ${token.value}`});
+    async function api(path, options = {}) {
+      const response = await fetch(path, {...options, headers: {...auth(), ...(options.headers || {})}});
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      return response.json();
+    }
+    async function openCase(id) {
+      try {
+        activeNdr = id;
+        const data = await api(`/api/cases/${encodeURIComponent(id)}`);
+        document.querySelector('#conversation').textContent = JSON.stringify({conversation:data.conversation, audit:data.audit}, null, 2);
+        message.textContent = '';
+      } catch (error) { message.textContent = error.message; }
+    }
+    async function sendTurn() {
+      if (!activeNdr) { message.textContent = 'Select a case first.'; return; }
+      const text = document.querySelector('#turn').value;
+      try {
+        await api(`/api/cases/${encodeURIComponent(activeNdr)}/simulate-turn`, {
+          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})
+        });
+        document.querySelector('#turn').value = '';
+        await openCase(activeNdr);
+      } catch (error) { message.textContent = error.message; }
+    }
+    async function syncTms() {
+      try {
+        const result = await api('/api/sync', {method:'POST'});
+        message.textContent = `TMS read-only sync: fetched ${result.fetched}, new ${result.created}, duplicates ${result.duplicates}.`;
+        await refresh();
+      } catch (error) { message.textContent = error.message; }
+    }
+    async function takeover(id, active) {
+      try {
+        await api(`/api/cases/${encodeURIComponent(id)}/${active ? 'takeover' : 'release'}`, {method:'POST'});
+        await refresh();
+      } catch (error) { message.textContent = error.message; }
+    }
+    async function refresh() {
+      try {
+        const state = document.querySelector('#state').value;
+        const cases = await api(`/api/cases${state ? `?state=${encodeURIComponent(state)}` : ''}`);
+        const metrics = await api('/api/metrics');
+        const jobs = await api('/api/jobs');
+        document.querySelector('#metrics').textContent = `Cases ${metrics.case_count} · Open ${metrics.open} · Resolved ${metrics.resolved} · Escalated ${metrics.escalated} · Opted out ${metrics.opted_out} · Pending actions ${metrics.pending_jobs} · Overdue ${metrics.overdue_jobs} · Rescued: not measured`;
+        const body = document.querySelector('#cases'); body.replaceChildren();
+        for (const item of cases) {
+          const row = document.createElement('tr');
+          for (const value of [item.ndr_id,item.awb,item.state,item.language || 'unknown',item.opted_out ? 'Yes':'No',item.human_takeover ? 'Yes':'No']) {
+            const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+          }
+          const action = document.createElement('td');
+          const view = document.createElement('button'); view.className='secondary'; view.textContent='View'; view.onclick=()=>openCase(item.ndr_id);
+          const toggle = document.createElement('button'); toggle.textContent=item.human_takeover ? 'Release':'Take over'; toggle.onclick=()=>takeover(item.ndr_id,!item.human_takeover);
+          action.append(view, document.createTextNode(' '), toggle); row.append(action); body.append(row);
+        }
+        const jobBody = document.querySelector('#jobs'); jobBody.replaceChildren();
+        for (const item of jobs) {
+          const row = document.createElement('tr');
+          for (const value of [item.ndr_id,item.kind,item.due_at,item.state,String(item.attempts)]) {
+            const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
+          }
+          jobBody.append(row);
+        }
+        message.textContent = '';
+      } catch (error) { message.textContent = error.message; }
+    }
+    document.querySelector('#refresh').addEventListener('click', refresh);
+    document.querySelector('#sendTurn').addEventListener('click', sendTurn);
+    document.querySelector('#sync').addEventListener('click', syncTms);
+  </script>
+</body>
+</html>

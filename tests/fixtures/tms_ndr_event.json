@@ -1,0 +1,24 @@
+{
+  "ndr_id": "ndr-fixture-001",
+  "awb": "awb-fixture-001",
+  "brand": "sample-brand",
+  "reason_code": "customer_unavailable",
+  "courier_remark": "fixture remark",
+  "attempt_no": 1,
+  "attempted_at": "2026-12-23T10:00:00+05:30",
+  "payment_mode": "COD",
+  "cod_amount": 1000,
+  "customer": {
+    "name": "Test Customer",
+    "phone": "+910000000000",
+    "preferred_language": null
+  },
+  "address": {
+    "line1": "1 Test Street",
+    "city": "Test City",
+    "pincode": "000000"
+  },
+  "items": [
+    {"sku": "TEST-SKU", "name": "Sample Item", "qty": 1}
+  ]
+}

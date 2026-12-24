@@ -1,0 +1,60 @@
+"""Application services joining validated NDRs to persistent local cases."""
+
+from __future__ import annotations
+
+from backend.app.integrations.tms.events import ingest_ndr_event
+from backend.app.integrations.tms.idempotency import IdempotencyJournal
+from backend.app.integrations.tms.schemas import NdrEvent
+from backend.app.workflow.store import WorkflowStore
+
+
+def ingest_tms_record(
+    record: dict,
+    *,
+    store: WorkflowStore,
+    journal: IdempotencyJournal,
+) -> bool:
+    """Validate an observed NDR and persist only workflow identifiers/language."""
+    event = NdrEvent.model_validate(record)
+
+    def create_case(validated_record: dict):
+        language = event.customer.preferred_language if event.customer else None
+        store.ingest_case(event.ndr_id, event.awb, language)
+
+    result = ingest_ndr_event(
+        event.ndr_id,
+        event.model_dump(mode="json"),
+        create_case,
+        journal=journal,
+    )
+    return not result.duplicate
+
+
+def sync_ndr_records(
+    fetch_all,
+    *,
+    store: WorkflowStore,
+    journal: IdempotencyJournal,
+) -> dict[str, int]:
+    """Import records from a provided paginated fetcher into local cases."""
+    fetched = created = duplicates = 0
+    for record in fetch_all():
+        fetched += 1
+        if ingest_tms_record(record, store=store, journal=journal):
+            created += 1
+        else:
+            duplicates += 1
+    return {"fetched": fetched, "created": created, "duplicates": duplicates}
+
+
+def apply_stop(
+    ndr_id: str,
+    *,
+    store: WorkflowStore,
+    tms_opt_out,
+    idempotency_key: str,
+):
+    """Suppress locally first, then request the documented TMS opt-out."""
+    case = store.set_opt_out(ndr_id)
+    remote_result = tms_opt_out(case.awb, idempotency_key=idempotency_key)
+    return case, remote_result
