@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import hashlib
 import os
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -18,6 +19,8 @@ from dotenv import load_dotenv
 from backend.app.workflow.store import WorkflowStore
 from backend.app.workflow.scheduler import WorkflowScheduler
 from backend.app.workflow.agent import NdrAgent
+from backend.app.workflow.agent import AgentResult
+from backend.app.workflow.intent import Action, Intent, classify_intent
 
 load_dotenv()
 from backend.app.workflow.service import sync_ndr_records
@@ -65,6 +68,11 @@ class SimulatedCustomerTurn(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
 
 
+class ExecuteTmsActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    payload: dict[str, str] = Field(default_factory=dict)
+
+
 def get_store() -> WorkflowStore:
     global _store
     if _store is None:
@@ -80,6 +88,43 @@ def require_operator(authorization: str | None = Header(default=None)) -> None:
     supplied = authorization.removeprefix("Bearer ") if authorization else ""
     if not hmac.compare_digest(supplied, expected):
         raise HTTPException(status_code=401, detail="Operator authentication failed")
+
+
+def execute_tms_action(action: str, awb: str, payload: dict, idempotency_key: str):
+    """Dispatch only documented TMS writes; caller must enforce the write gate."""
+    from backend.app.integrations.tms import client as tms
+
+    if action == Action.SCHEDULE_REATTEMPT.value:
+        return tms.schedule_reattempt(awb, payload, idempotency_key=idempotency_key)
+    if action == Action.CORRECT_ADDRESS.value:
+        return tms.correct_address(awb, payload, idempotency_key=idempotency_key)
+    if action == Action.CONVERT_PREPAID.value:
+        if payload:
+            raise ValueError("Prepaid conversion does not accept additional fields")
+        return tms.convert_to_prepaid(awb, idempotency_key=idempotency_key)
+    if action == Action.RTO.value:
+        return tms.mark_rto(awb, payload.get("reason", ""), idempotency_key=idempotency_key)
+    if action == Action.OPT_OUT.value:
+        if payload:
+            raise ValueError("Opt-out does not accept additional fields")
+        return tms.opt_out(awb, idempotency_key=idempotency_key)
+    raise ValueError("Unsupported TMS action")
+
+
+_AFFIRMATIONS = {
+    "yes", "yes please", "yes confirm", "confirm", "confirmed", "haan", "han", "हाँ", "हां", "ठीक है", "ஆம்", "சரி"
+}
+_NEGATIONS = {"no", "no thanks", "cancel", "don't", "dont", "नहीं", "मत", "வேண்டாம்", "இல்லை"}
+
+
+def is_customer_confirmation(text: str) -> bool:
+    normalized = text.casefold().translate(str.maketrans("", "", ".,!?।"))
+    return " ".join(normalized.split()) in _AFFIRMATIONS
+
+
+def is_customer_cancellation(text: str) -> bool:
+    normalized = text.casefold().translate(str.maketrans("", "", ".,!?।"))
+    return " ".join(normalized.split()) in _NEGATIONS
 
 
 @app.get("/healthz")
@@ -180,19 +225,118 @@ def simulate_customer_turn(
         raise HTTPException(status_code=404, detail="Case not found")
     language = case.language or "en"
     store.append_message(ndr_id, "inbound", turn.text, language)
+    if classify_intent(turn.text).intent is Intent.STOP:
+        store.set_opt_out(ndr_id)
+        store.set_pending_action(ndr_id, Action.OPT_OUT.value)
+        store.confirm_pending_action(ndr_id)
+        return {
+            "intent": Intent.STOP.value, "language": language, "confidence": 1.0,
+            "entities": {}, "response": None, "action": Action.OPT_OUT.value,
+            "requires_confirmation": False, "provider": "deterministic_stop_guard",
+            "channel": "simulated", "tms_action_executed": False, "action_confirmed": True,
+        }
+    if case.pending_action and case.action_confirmed:
+        if case.human_takeover or case.opted_out:
+            return {
+                "intent": Intent.UNKNOWN.value, "language": language, "confidence": 1.0,
+                "entities": {}, "response": None, "action": case.pending_action,
+                "requires_confirmation": False, "provider": "persistent_workflow_state",
+                "channel": "simulated", "tms_action_executed": False, "action_confirmed": True,
+            }
+        response_text = "Your confirmed action is awaiting operator processing. No TMS write was made by this simulated chat."
+        store.append_message(ndr_id, "outbound", response_text, language)
+        return {
+            "intent": Intent.UNKNOWN.value, "language": language, "confidence": 1.0,
+            "entities": {}, "response": response_text, "action": case.pending_action,
+            "requires_confirmation": False, "provider": "persistent_workflow_state",
+            "channel": "simulated", "tms_action_executed": False, "action_confirmed": True,
+        }
+    if case.pending_action and not case.action_confirmed and is_customer_confirmation(turn.text):
+        if case.human_takeover or case.opted_out:
+            return {
+                "intent": Intent.UNKNOWN.value, "language": language, "confidence": 1.0,
+                "entities": {}, "response": None, "action": case.pending_action,
+                "requires_confirmation": True, "provider": "persistent_workflow_state",
+                "channel": "simulated", "tms_action_executed": False,
+                "action_confirmed": False,
+            }
+        try:
+            case = store.confirm_pending_action(ndr_id)
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error))
+        response_text = {
+            "en": "Thanks. Your confirmation is saved for operator review. No TMS write was made by this simulated chat.",
+            "hi": "धन्यवाद। आपकी पुष्टि ऑपरेटर समीक्षा के लिए सहेजी गई है। इस सिमुलेशन में TMS में बदलाव नहीं किया गया।",
+            "hinglish": "Thanks. Aapki confirmation operator review ke liye save hui. Is simulation ne TMS mein koi change nahi kiya.",
+            "ta": "நன்றி. உங்கள் உறுதிப்படுத்தல் ஆபரேட்டர் பரிசீலனைக்காக சேமிக்கப்பட்டது. இந்த உருவகப்படுத்தலில் TMS மாற்றம் செய்யப்படவில்லை.",
+        }.get(language, "Thanks. Your confirmation is saved for operator review. No TMS write was made by this simulated chat.")
+        store.append_message(ndr_id, "outbound", response_text, language)
+        confirmed = AgentResult(
+            intent=Intent.UNKNOWN, language=language, confidence=1.0, entities={},
+            response=response_text, action=Action(case.pending_action),
+            requires_confirmation=False, provider="persistent_workflow_state",
+        )
+        return {
+            **confirmed.model_dump(mode="json"), "channel": "simulated",
+            "tms_action_executed": False, "action_confirmed": True,
+        }
+    if case.pending_action and not case.action_confirmed and is_customer_cancellation(turn.text):
+        store.cancel_pending_action(ndr_id)
     context = store.conversation(ndr_id)[-10:]
     result = agent.interpret(turn.text, context)
     if result.intent.value == "stop":
         store.set_opt_out(ndr_id)
+        store.set_pending_action(ndr_id, Action.OPT_OUT.value)
+        store.confirm_pending_action(ndr_id)
     elif case.human_takeover:
         pass
     elif result.action.value == "escalate":
         store.set_state(ndr_id, "escalated")
     elif result.response:
+        if result.requires_confirmation and result.action in {
+            Action.RTO, Action.CORRECT_ADDRESS, Action.SCHEDULE_REATTEMPT, Action.CONVERT_PREPAID
+        }:
+            try:
+                store.set_pending_action(ndr_id, result.action.value)
+            except ValueError as error:
+                raise HTTPException(status_code=409, detail=str(error))
         store.append_message(ndr_id, "outbound", result.response, result.language)
         if result.action.value == "close_politely":
             store.set_state(ndr_id, "resolved")
     return {**result.model_dump(mode="json"), "channel": "simulated", "tms_action_executed": False}
+
+
+@app.post("/api/cases/{ndr_id}/execute-action")
+def execute_confirmed_action(
+    ndr_id: str,
+    request: ExecuteTmsActionRequest,
+    _: None = Depends(require_operator),
+    store: WorkflowStore = Depends(get_store),
+):
+    if os.getenv("TMS_WRITES_ENABLED", "false").casefold() != "true":
+        raise HTTPException(status_code=503, detail="TMS write execution is disabled")
+    case = store.get_case(ndr_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if not case.pending_action or not case.action_confirmed or not case.pending_action_id:
+        raise HTTPException(status_code=409, detail="No customer-confirmed action is pending")
+    if case.human_takeover and case.pending_action != Action.OPT_OUT.value:
+        raise HTTPException(status_code=409, detail="Human takeover blocks automated TMS actions")
+    key_material = f"{ndr_id}:{case.pending_action_id}".encode("utf-8")
+    idempotency_key = "workflow-" + hashlib.sha256(key_material).hexdigest()[:32]
+    try:
+        execute_tms_action(case.pending_action, case.awb, request.payload, idempotency_key)
+    except Exception as error:
+        if getattr(error, "escalation_required", False):
+            store.record_tms_action(ndr_id, case.pending_action, "uncertain")
+            return {"action": case.pending_action, "outcome": "uncertain", "escalated": True,
+                    "delivery_verified": False}
+        if isinstance(error, ValueError):
+            raise HTTPException(status_code=422, detail="TMS action validation failed")
+        raise HTTPException(status_code=502, detail=f"TMS action failed: {type(error).__name__}")
+    store.record_tms_action(ndr_id, case.pending_action, "succeeded")
+    return {"action": case.pending_action, "outcome": "tms_write_accepted",
+            "delivery_verified": False, "idempotency_key": idempotency_key}
 
 
 @app.post("/api/sync")

@@ -5,7 +5,7 @@
 - Milestone: source-backed M2/M3/M5 continuation. Original tracker is now saved at `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md`; per-ID evidence reconciliation is outstanding. Do not use the supplied 91–94 target as a completion claim without evidence.
 - Eight enhancements: 0/8 verified; tracked separately in `ENHANCEMENTS.md`.
 - Dataset commit `c7f29f7`; polite-close/split commit `775bec4`; reminder/escalation safeguard commit `7c8e545`; dashboard filters `0ac2c48`; dashboard pagination `e3839ce`; timestamp-derived outreach deadline `4e7aef2`; integrated SLA regression `3ba47f5`; multilingual policy guard `206c6f9`; full 300-record baseline `9221f86`; dataset/test continuity instructions `b247925`.
-- Latest full regression after chat UI changes: `.venv\Scripts\python.exe -m pytest -q` -> **127 passed in 3.84s**. Targeted dashboard/E2E suite: **9 passed**.
+- Latest full regression after confirmed-action integration: `.venv\Scripts\python.exe -m pytest -q` -> **130 passed in 4.50s**. Targeted operations/store suite: **17 passed**.
 - Latest bounded task: the deterministic no-refund/discount/free-delivery response guard now covers English, Hindi, Hinglish, and Tamil output terms; adversarial multilingual model-output tests pass.
 - Latest bounded task: workflow outreach jobs now use `attempted_at + 30 minutes` for incoming TMS and local dataset records; timezone-naive source timestamps are interpreted as IST, store deadlines must be timezone-aware, and missing timestamps retain immediate scheduling. The integrated API sync journey asserts the persisted deadline.
 - Latest bounded task completed: dashboard case search, filters and usable previous/next pagination; targeted API suite passes 8 tests and full regression passes.
@@ -34,7 +34,7 @@
 
 ## Exact next task
 
-Next: commit the current simulated chat UI batch. Then implement persistent pending-action/confirmation state and a separately gated TMS action executor with mocked tests; do not perform live writes. In parallel, reconcile all 133 IDs in `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md`; exact evaluator routes remain blocked until supplied. Preserve all 127 tests and the all-data evaluation caveat.
+Next: reconcile every original checkpoint against concrete test/source evidence in `PROGRESS.md`; then add parameter-accuracy evaluation and finish remaining customer workflows. Exact evaluator endpoint/credential contracts remain blocked. Keep live TMS writes disabled, preserve all 130 tests and do not claim scheduled delivery as a rescue.
 
 ## Continuation commands (PowerShell)
 

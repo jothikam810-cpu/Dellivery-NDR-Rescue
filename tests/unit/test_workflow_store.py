@@ -38,6 +38,29 @@ def test_outreach_deadline_must_be_timezone_aware(tmp_path):
         )
 
 
+def test_pending_tms_action_confirmation_persists_and_unconfirmed_action_can_cancel(tmp_path):
+    path = tmp_path / "workflow.sqlite3"
+    store = WorkflowStore(path)
+    store.ingest_case("ndr-pending", "awb-pending")
+
+    pending = store.set_pending_action("ndr-pending", "schedule_reattempt")
+    restored = WorkflowStore(path).get_case("ndr-pending")
+    assert restored.pending_action == "schedule_reattempt"
+    assert restored.pending_action_id == pending.pending_action_id
+    assert restored.action_confirmed is False
+
+    confirmed = store.confirm_pending_action("ndr-pending")
+    assert confirmed.action_confirmed is True
+    with pytest.raises(ValueError, match="cannot be cancelled"):
+        store.cancel_pending_action("ndr-pending")
+
+    # A separate unconfirmed case can be cancelled without writing to TMS.
+    store.ingest_case("ndr-cancel", "awb-cancel")
+    store.set_pending_action("ndr-cancel", "convert_prepaid")
+    cancelled = store.cancel_pending_action("ndr-cancel")
+    assert cancelled.pending_action is None
+
+
 def test_opt_out_and_human_takeover_block_automated_outbound(tmp_path):
     store = WorkflowStore(tmp_path / "workflow.sqlite3")
     store.ingest_case("ndr-optout", "awb-optout")

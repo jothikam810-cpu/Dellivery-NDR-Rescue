@@ -75,6 +75,7 @@ def test_dashboard_is_served_locally():
     assert 'id="conversation" class="chat-log"' in response.text
     assert "Local simulated channel. No WhatsApp or live message is sent." in response.text
     assert "/simulate-turn" in response.text
+    assert "/execute-action" in response.text
 
 
 class StubProvider:
@@ -105,8 +106,92 @@ def test_simulated_customer_turn_uses_agent_and_persists_reply(tmp_path):
         assert response.json()["channel"] == "simulated"
         assert response.json()["tms_action_executed"] is False
         assert response.json()["action"] == "schedule_reattempt"
+        assert store.get_case("ndr-chat-api").pending_action == "schedule_reattempt"
+        assert store.get_case("ndr-chat-api").action_confirmed is False
         conversation = store.conversation("ndr-chat-api")
         assert [entry["direction"] for entry in conversation] == ["inbound", "outbound"]
+
+        confirmed = client.post(
+            "/api/cases/ndr-chat-api/simulate-turn",
+            headers=headers,
+            json={"text": "Yes, confirm"},
+        )
+        assert confirmed.status_code == 200
+        assert confirmed.json()["action"] == "schedule_reattempt"
+        assert confirmed.json()["action_confirmed"] is True
+        assert confirmed.json()["tms_action_executed"] is False
+        assert store.get_case("ndr-chat-api").action_confirmed is True
+        assert WorkflowStore(store.database_path).get_case("ndr-chat-api").action_confirmed is True
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_confirmed_tms_action_requires_write_gate_and_is_operator_authorized(monkeypatch, tmp_path):
+    store = WorkflowStore(tmp_path / "confirmed-action.sqlite3")
+    store.ingest_case("ndr-confirmed", "awb-confirmed", "en")
+    store.set_pending_action("ndr-confirmed", "convert_prepaid")
+    store.confirm_pending_action("ndr-confirmed")
+    calls = []
+    monkeypatch.setattr("backend.app.main.execute_tms_action",
+                        lambda *args: calls.append(args))
+    app.dependency_overrides[get_store] = lambda: store
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer test-placeholder-ops-token"}
+    monkeypatch.delenv("TMS_WRITES_ENABLED", raising=False)
+    try:
+        disabled = client.post(
+            "/api/cases/ndr-confirmed/execute-action", headers=headers, json={"payload": {}}
+        )
+        assert disabled.status_code == 503
+        assert calls == []
+
+        monkeypatch.setenv("TMS_WRITES_ENABLED", "true")
+        result = client.post(
+            "/api/cases/ndr-confirmed/execute-action", headers=headers, json={"payload": {}}
+        )
+        assert result.status_code == 200
+        assert result.json()["outcome"] == "tms_write_accepted"
+        assert result.json()["delivery_verified"] is False
+        assert calls[0][0:3] == ("convert_prepaid", "awb-confirmed", {})
+        assert store.get_case("ndr-confirmed").state == "resolved"
+        assert store.audit_entries("ndr-confirmed")[-1]["action"] == "tms_action_convert_prepaid_succeeded"
+        duplicate = client.post(
+            "/api/cases/ndr-confirmed/execute-action", headers=headers, json={"payload": {}}
+        )
+        assert duplicate.status_code == 409
+        assert len(calls) == 1
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_uncertain_tms_action_is_escalated_without_assuming_success(monkeypatch, tmp_path):
+    store = WorkflowStore(tmp_path / "uncertain-action.sqlite3")
+    store.ingest_case("ndr-uncertain", "awb-uncertain", "en")
+    store.set_pending_action("ndr-uncertain", "convert_prepaid")
+    store.confirm_pending_action("ndr-uncertain")
+
+    def uncertain(*_):
+        error = RuntimeError("mock lost response")
+        error.escalation_required = True
+        raise error
+
+    monkeypatch.setattr("backend.app.main.execute_tms_action", uncertain)
+    monkeypatch.setenv("TMS_WRITES_ENABLED", "true")
+    app.dependency_overrides[get_store] = lambda: store
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer test-placeholder-ops-token"}
+    try:
+        result = client.post(
+            "/api/cases/ndr-uncertain/execute-action", headers=headers, json={"payload": {}}
+        )
+        assert result.status_code == 200
+        assert result.json()["outcome"] == "uncertain"
+        assert result.json()["delivery_verified"] is False
+        case = store.get_case("ndr-uncertain")
+        assert case.state == "escalated"
+        assert case.pending_action == "convert_prepaid"
+        assert case.action_confirmed is True
+        assert store.audit_entries("ndr-uncertain")[-1]["action"] == "tms_action_convert_prepaid_uncertain"
     finally:
         app.dependency_overrides.clear()
 
@@ -114,6 +199,7 @@ def test_simulated_customer_turn_uses_agent_and_persists_reply(tmp_path):
 def test_simulated_stop_turn_persists_optout_and_sends_no_reply(tmp_path):
     store = WorkflowStore(tmp_path / "api-stop.sqlite3")
     store.ingest_case("ndr-chat-stop", "awb-chat-stop", "en")
+    store.set_pending_action("ndr-chat-stop", "convert_prepaid")
     app.dependency_overrides[get_store] = lambda: store
     app.dependency_overrides[get_agent] = lambda: NdrAgent(StubProvider())
     client = TestClient(app)
@@ -127,6 +213,8 @@ def test_simulated_stop_turn_persists_optout_and_sends_no_reply(tmp_path):
         assert result["intent"] == "stop"
         assert result["response"] is None
         assert store.get_case("ndr-chat-stop").opted_out is True
+        assert store.get_case("ndr-chat-stop").pending_action == "opt_out"
+        assert store.get_case("ndr-chat-stop").action_confirmed is True
         assert [entry["direction"] for entry in store.conversation("ndr-chat-stop")] == ["inbound"]
     finally:
         app.dependency_overrides.clear()

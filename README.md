@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-This repository is an in-progress pilot project. Read [`docs/discovery.md`](docs/discovery.md), the authoritative source documents under `docs/source/`, and [`HANDOFF.md`](HANDOFF.md). The original 133-checkpoint tracker and supplied datasets are not in this checkout.
+This repository is an in-progress pilot project. Read [`docs/discovery.md`](docs/discovery.md), the authoritative source documents under `docs/source/`, and [`HANDOFF.md`](HANDOFF.md). The original 133-checkpoint tracker is [`docs/source/ORIGINAL_CHECKPOINT_TRACKER.md`](docs/source/ORIGINAL_CHECKPOINT_TRACKER.md). Raw pilot datasets remain local under ignored `data/raw/`.
 
 ## Python environment
 
@@ -12,13 +12,13 @@ Set-Location D:\Dellivery-NDR-Rescue
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The permanent local unit suite currently passes 109 tests using mocked HTTP responses, sanitized fixtures, and temporary local SQLite fixtures. A minimal read-only sandbox verification was performed; this is not an end-to-end production validation. Do not use real customer records or live TMS writes for testing.
+The permanent local suite currently passes 130 tests using mocked HTTP responses, sanitized fixtures, and temporary local SQLite fixtures. A minimal read-only sandbox verification was performed; this is not an end-to-end production validation. Do not use real customer records or live TMS writes for testing.
 
 ## Configuration and secrets
 
-`.env.example` lists configuration names. Keep credentials in an ignored local `.env`; never commit or print secret values. The TMS client requires TMS configuration on import. No live writes have been performed.
+`.env.example` lists configuration names. Keep working credentials and tenant configuration in the existing ignored local `.env`; do not overwrite or regenerate it. Never commit or print secret values. Relevant names include `TMS_BASE_URL`, `TMS_API_KEY`, `TMS_RATE_LIMIT`, `TMS_TIMEOUT_SECONDS`, `TMS_MAX_RETRIES`, `TMS_IDEMPOTENCY_DB_PATH`, `OPS_API_TOKEN`, `WORKFLOW_DB_PATH`, `WORKFLOW_SCHEDULER_ENABLED`, `WORKFLOW_SCHEDULER_POLL_SECONDS`, and `OLLAMA_MODEL`. The TMS client reads `TMS_BASE_URL` and `TMS_API_KEY` from environment at import. `TMS_WRITES_ENABLED` defaults to `false`; the confirmed-action endpoint refuses writes until an operator explicitly enables this server-side gate. Evaluator-provided credential propagation remains blocked pending the exact evaluator contract.
 
-Set `OPS_API_TOKEN` before starting the local operations app. Set `WORKFLOW_DB_PATH` to choose its SQLite database. The app serves the dashboard at `/` and authenticated operations endpoints under `/api/`. When `WORKFLOW_SCHEDULER_ENABLED=true`, scheduled outreach/reminder jobs use the local simulated channel; no customer messaging provider is configured.
+Set `OPS_API_TOKEN` before starting the local operations app. Set `WORKFLOW_DB_PATH` to choose its SQLite database. The app serves the dashboard at `/` and authenticated operations endpoints under `/api/`. When `WORKFLOW_SCHEDULER_ENABLED=true`, scheduled outreach/reminder jobs use the local simulated channel; no customer messaging provider is configured. The customer chat view and simulator do not send WhatsApp messages. A customer confirmation is persisted; TMS write execution also requires `TMS_WRITES_ENABLED=true` and an operator-authenticated request.
 
 ## Local API run
 

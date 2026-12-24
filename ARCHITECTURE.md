@@ -2,7 +2,7 @@
 
 ## Current implementation evidence
 
-The repository contains a synchronous TMS client, paginated polling, per-key limiter, typed TMS schemas, SQLite idempotency/event journal, persistent workflow/job store, local simulated channel, local Ollama agent with deterministic policy guard, authenticated FastAPI operations surface, and a static dashboard. The scheduled outreach workflow is local simulation; no real messaging channel is configured. The original application has not been deployment-verified.
+The repository contains a synchronous TMS client, paginated polling, per-key limiter, typed TMS schemas, SQLite idempotency/event journal, persistent workflow/job store, local simulated channel, local Ollama agent with deterministic policy guard, authenticated FastAPI operations surface, and a static dashboard. Conversation actions and customer confirmations persist in the workflow database. An operator-authenticated route can dispatch existing typed TMS methods only when `TMS_WRITES_ENABLED=true`; the default is false. Uncertain writes escalate and accepted writes do not prove delivery. Scheduled outreach remains local simulation; no real messaging provider is configured. The application has not been deployment-verified.
 
 ## Discovery-level target architecture
 

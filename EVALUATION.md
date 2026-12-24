@@ -4,7 +4,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Latest result: **127 passed in 6.19s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers multilingual prohibited-promise guards, timestamp-derived outreach deadlines through the integrated TMS sync path, TMS adapters/retries/idempotency, workflow persistence, AI fallback, explicit abuse handling, deterministic split logic, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
+Latest result: **130 passed in 4.50s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers persistent action confirmation, operator/write-gated TMS action dispatch, uncertain-write escalation, timestamp-derived outreach deadlines through integrated TMS sync, TMS adapters/retries/idempotency, workflow persistence, multilingual policy guards, AI fallback, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
 
 ## TMS sandbox schema checks
 

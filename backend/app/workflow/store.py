@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from uuid import uuid4
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -26,6 +27,9 @@ class Case:
     updated_at: str
     brand: str | None
     reason_code: str | None
+    pending_action: str | None
+    pending_action_id: str | None
+    action_confirmed: bool
 
 
 @dataclass(frozen=True)
@@ -106,6 +110,12 @@ class WorkflowStore:
                 db.execute("ALTER TABLE ndr_cases ADD COLUMN brand TEXT")
             if "reason_code" not in case_columns:
                 db.execute("ALTER TABLE ndr_cases ADD COLUMN reason_code TEXT")
+            if "pending_action" not in case_columns:
+                db.execute("ALTER TABLE ndr_cases ADD COLUMN pending_action TEXT")
+            if "pending_action_id" not in case_columns:
+                db.execute("ALTER TABLE ndr_cases ADD COLUMN pending_action_id TEXT")
+            if "action_confirmed" not in case_columns:
+                db.execute("ALTER TABLE ndr_cases ADD COLUMN action_confirmed INTEGER NOT NULL DEFAULT 0")
 
     def _connect(self):
         db = sqlite3.connect(self.database_path, timeout=10, isolation_level=None)
@@ -224,6 +234,72 @@ class WorkflowStore:
         if state not in {"open", "resolved", "escalated"}:
             raise ValueError("Unsupported case state")
         return self._update_case(ndr_id, "state = ?", (state,), audit_action=f"state_{state}")
+
+    def set_pending_action(self, ndr_id: str, action: str) -> Case:
+        allowed = {"rto", "correct_address", "schedule_reattempt", "convert_prepaid", "opt_out"}
+        if action not in allowed:
+            raise ValueError("Unsupported pending TMS action")
+        case = self._require_case(ndr_id)
+        if case.pending_action:
+            if case.pending_action == action:
+                return case
+            if action != "opt_out":
+                raise ValueError("A different TMS action is already pending")
+        if action != "opt_out" and (case.human_takeover or case.state != "open" or case.opted_out):
+            raise OutreachSuppressed("Pending action is blocked by current case state")
+        return self._update_case(
+            ndr_id,
+            "pending_action = ?, pending_action_id = ?, action_confirmed = 0",
+            (action, uuid4().hex),
+            audit_action=f"action_pending_{action}",
+        )
+
+    def confirm_pending_action(self, ndr_id: str) -> Case:
+        case = self._require_case(ndr_id)
+        if not case.pending_action:
+            raise ValueError("No pending TMS action to confirm")
+        if case.action_confirmed:
+            return case
+        if case.pending_action != "opt_out" and (case.human_takeover or case.opted_out):
+            raise OutreachSuppressed("Action confirmation is blocked by current case state")
+        return self._update_case(
+            ndr_id, "action_confirmed = 1", (), audit_action="customer_confirmed_tms_action"
+        )
+
+    def cancel_pending_action(self, ndr_id: str) -> Case:
+        case = self._require_case(ndr_id)
+        if case.action_confirmed:
+            raise ValueError("A confirmed TMS action cannot be cancelled as unconfirmed")
+        if not case.pending_action:
+            return case
+        return self._update_case(
+            ndr_id,
+            "pending_action = NULL, pending_action_id = NULL, action_confirmed = 0",
+            (), audit_action="customer_cancelled_pending_action",
+        )
+
+    def record_tms_action(self, ndr_id: str, action: str, outcome: str) -> Case:
+        if outcome not in {"succeeded", "uncertain", "failed"}:
+            raise ValueError("Unsupported TMS action outcome")
+        case = self._require_case(ndr_id)
+        if case.pending_action != action or not case.action_confirmed:
+            raise ValueError("TMS action is not confirmed for this case")
+        audit = f"tms_action_{action}_{outcome}"
+        if outcome == "succeeded":
+            if action == "opt_out":
+                return self._update_case(
+                    ndr_id,
+                    "pending_action = NULL, pending_action_id = NULL, action_confirmed = 0",
+                    (), audit_action=audit,
+                )
+            return self._update_case(
+                ndr_id,
+                "state = 'resolved', pending_action = NULL, pending_action_id = NULL, action_confirmed = 0",
+                (), audit_action=audit,
+            )
+        if outcome == "uncertain":
+            return self._update_case(ndr_id, "state = 'escalated'", (), audit_action=audit)
+        return self._update_case(ndr_id, "state = 'escalated'", (), audit_action=audit)
 
     def append_message(
         self,
@@ -494,6 +570,9 @@ class WorkflowStore:
             updated_at=row["updated_at"],
             brand=row["brand"],
             reason_code=row["reason_code"],
+            pending_action=row["pending_action"],
+            pending_action_id=row["pending_action_id"],
+            action_confirmed=bool(row["action_confirmed"]),
         )
 
     @staticmethod
