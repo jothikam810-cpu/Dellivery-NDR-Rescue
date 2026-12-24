@@ -5,10 +5,10 @@
 - Current work: M2 workflow reliability and integrated local customer-resolution journey.
 - Exact original checkpoint cannot be established; the authoritative 133-checkpoint tracker is still missing. Original checkpoints marked complete: **none**.
 - Additional enhancements completed: **0/8**; do not begin counting them as original scope.
-- Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **109 passed in 9.61s** (2026-12-24).
+- Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **109 passed in 11.11s** (2026-12-24; final run after docs updates).
 - Targeted scheduler regression: `.venv\Scripts\python.exe -m pytest tests/unit/test_workflow_scheduler.py -q` -> **6 passed in 1.63s**.
 - `git diff --check` passed after source/test edits.
-- Latest commit before this batch: `b93b5a5`. Current changes are uncommitted pending staged-content review and local commit.
+- Latest implementation commit: `0d955e9` (`feat: add local NDR rescue workflow and operations dashboard`).
 
 ## Verified local implementation
 
