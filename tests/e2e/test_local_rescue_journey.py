@@ -39,6 +39,7 @@ def test_end_to_end_local_simulated_rescue_journey(monkeypatch, tmp_path):
     try:
         synced = client.post("/api/sync", headers=headers).json()
         assert synced == {"fetched": 1, "created": 1, "duplicates": 0}
+        assert store.list_jobs("ndr-fixture-001")[0].due_at == "2026-12-23T05:00:00+00:00"
         assert WorkflowScheduler(store).run_once() == 1
 
         turn = client.post(

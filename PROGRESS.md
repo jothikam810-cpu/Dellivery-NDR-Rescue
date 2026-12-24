@@ -8,7 +8,7 @@
 | Original checkpoints remaining | Not established |
 | Original completion percentage | Not calculable |
 | Additional enhancements | 0/8 verified; separate tracker at `ENHANCEMENTS.md` |
-| Latest full regression | 124 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 4.39s) |
+| Latest full regression | 124 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 6.13s) |
 | Current milestone | M2 continuation per owner; exact numbered checkpoint unknown |
 
 ## Source-backed implementation coverage (not checkpoint count)
@@ -30,7 +30,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Result: **124 passed in 4.39s**. Includes timestamp-derived 30-minute outreach deadline, dashboard filters/search/pagination, explicit abuse classification, STOP precedence, localized final message, persistent case closure, human takeover suppression, reminder/escalation failure ordering, deterministic split, dataset import/privacy and prior TMS/workflow regression.
+Result: **124 passed in 6.13s**. Includes timestamp-derived 30-minute outreach deadline verified through the integrated TMS sync path, dashboard filters/search/pagination, explicit abuse classification, STOP precedence, localized final message, persistent case closure, human takeover suppression, reminder/escalation failure ordering, deterministic split, dataset import/privacy and prior TMS/workflow regression.
 
 Dataset quality, aggregate outcomes and model-version boundaries are documented in `EVALUATION.md`. Raw sources and runtime SQLite files remain ignored.
 

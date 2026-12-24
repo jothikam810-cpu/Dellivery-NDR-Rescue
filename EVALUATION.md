@@ -4,7 +4,7 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Latest result: **124 passed in 4.39s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers timestamp-derived outreach deadlines, TMS adapters/retries/idempotency, workflow persistence, AI fallback, explicit abuse handling, deterministic split logic, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
+Latest result: **124 passed in 6.13s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers timestamp-derived outreach deadlines through the integrated TMS sync path, TMS adapters/retries/idempotency, workflow persistence, AI fallback, explicit abuse handling, deterministic split logic, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
 
 ## TMS sandbox schema checks
 
