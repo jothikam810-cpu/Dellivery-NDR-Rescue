@@ -4,9 +4,9 @@
 
 - Milestone: M2 continuation per owner; exact original checkpoint number unavailable because the 133-checkpoint tracker is missing. No original checkpoint is marked verified.
 - Eight enhancements: 0/8 verified; tracked separately in `ENHANCEMENTS.md`.
-- Dataset commit `c7f29f7`; baseline evaluation docs `c47ce23`; explicit abusive-close/split feature commit `775bec4`.
+- Dataset commit `c7f29f7`; polite-close/split commit `775bec4`; reminder/escalation safeguard commit `7c8e545`.
 - Latest full regression: `.venv\Scripts\python.exe -m pytest -q` -> **122 passed in 3.56s**. No failures or blocked tests.
-- Current bounded task: persistent reminder-before-escalation guard; targeted scheduler suite passes 9 tests and full regression passes.
+- Latest bounded task completed: persistent reminder-before-escalation guard; targeted scheduler suite passes 9 tests and full regression passes.
 - Completed bounded task: deterministic multilingual explicit-abuse guard, structured `abusive_customer` model intent, STOP precedence, one polite final reply, case closure and human-takeover suppression. The deterministic SHA-256 language/action split is implemented and tested.
 
 ## Verified work and data evidence
@@ -30,7 +30,7 @@
 
 ## Exact next task
 
-Review and commit the reminder/escalation guard and regression tests with updated progress/handoff, excluding raw data, `.env`, runtime DBs and `docs/source/`. Continue remaining source-backed requirements; request new untouched labels only if available before any independent holdout claim.
+Continue source-backed mandatory/stretch/bonus requirements. Per-brand tone/action/language configuration has no authoritative brand profile values; build only reusable configuration support and keep profiles unconfigured until sourced. Retain the current post-hoc evaluation caveat and do not claim independent held-out results.
 
 ## Continuation commands (PowerShell)
 
