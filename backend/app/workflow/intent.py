@@ -18,6 +18,7 @@ class Intent(StrEnum):
     RESCHEDULE = "reschedule"
     PREPAID = "prepaid_conversion"
     HUMAN = "human_request"
+    CUSTOMER_UNAVAILABLE = "customer_unavailable"
     ABUSIVE = "abusive_customer"
     UNKNOWN = "unknown"
 
@@ -115,6 +116,13 @@ _HUMAN += (
     "உதவி குழு",
 )
 
+_CUSTOMER_UNAVAILABLE = (
+    "customer unreachable", "customer unavailable",
+    "नहीं मिला", "नहीं मिल सका",
+    "மதியியிடльного聯繫 மாதிரி", "க purchaser not available",
+    "not at reach", "out of reach",
+)
+
 
 def _contains_any(text: str, phrases: tuple[str, ...]) -> bool:
     lowered = text.casefold()
@@ -149,6 +157,7 @@ def classify_intent(text: str) -> IntentResult:
         (Intent.ADDRESS_CORRECTION, _ADDRESS),
         (Intent.RESCHEDULE, _RESCHEDULE),
         (Intent.PREPAID, _PREPAID),
+        (Intent.CUSTOMER_UNAVAILABLE, _CUSTOMER_UNAVAILABLE),
     ):
         if _contains_any(text, phrases):
             return IntentResult(intent, language, 0.9, frustrated)
@@ -183,6 +192,7 @@ def decide_action(
         Intent.ADDRESS_CORRECTION: Action.CORRECT_ADDRESS,
         Intent.RESCHEDULE: Action.SCHEDULE_REATTEMPT,
         Intent.PREPAID: Action.CONVERT_PREPAID,
+        Intent.CUSTOMER_UNAVAILABLE: Action.SCHEDULE_REATTEMPT,
         Intent.ABUSIVE: Action.CLOSE_POLITELY,
     }
     action = mapping.get(result.intent, Action.NO_ACTION)
