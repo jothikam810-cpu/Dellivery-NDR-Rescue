@@ -223,7 +223,14 @@ def simulate_customer_turn(
     case = store.get_case(ndr_id)
     if case is None:
         raise HTTPException(status_code=404, detail="Case not found")
+    classified = classify_intent(turn.text)
     language = case.language or "en"
+    if classified.language in {"hi", "hinglish", "ta"}:
+        language = classified.language
+    elif classified.language == "en" and len(turn.text.split()) >= 3:
+        language = "en"
+    if language != case.language:
+        case = store.set_language(ndr_id, language)
     store.append_message(ndr_id, "inbound", turn.text, language)
     if classify_intent(turn.text).intent is Intent.STOP:
         store.set_opt_out(ndr_id)
@@ -234,6 +241,20 @@ def simulate_customer_turn(
             "entities": {}, "response": None, "action": Action.OPT_OUT.value,
             "requires_confirmation": False, "provider": "deterministic_stop_guard",
             "channel": "simulated", "tms_action_executed": False, "action_confirmed": True,
+        }
+    if case.opted_out or case.human_takeover or case.state != "open":
+        return {
+            "intent": Intent.UNKNOWN.value,
+            "language": language,
+            "confidence": 1.0,
+            "entities": {},
+            "response": None,
+            "action": Action.NO_ACTION.value,
+            "requires_confirmation": False,
+            "provider": "persistent_workflow_state",
+            "channel": "simulated",
+            "tms_action_executed": False,
+            "action_confirmed": case.action_confirmed,
         }
     if case.pending_action and case.action_confirmed:
         if case.human_takeover or case.opted_out:

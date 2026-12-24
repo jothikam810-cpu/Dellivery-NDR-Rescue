@@ -281,3 +281,57 @@ def test_read_only_tms_sync_creates_cases_and_deduplicates(monkeypatch, tmp_path
         assert store.get_case("ndr-fixture-001") is not None
     finally:
         app.dependency_overrides.clear()
+def test_customer_language_switch_is_persisted(tmp_path):
+    store = WorkflowStore(tmp_path / "language-switch.sqlite3")
+    store.ingest_case("ndr-language", "awb-language", "en")
+    app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[get_agent] = lambda: NdrAgent(StubProvider())
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer test-placeholder-ops-token"}
+    try:
+        response = client.post(
+            "/api/cases/ndr-language/simulate-turn",
+            headers=headers,
+            json={"text": "\u0915\u0932"},
+        )
+        assert response.status_code == 200
+        assert store.get_case("ndr-language").language == "hi"
+        assert WorkflowStore(store.database_path).get_case(
+            "ndr-language"
+        ).language == "hi"
+        response = client.post(
+            "/api/cases/ndr-language/simulate-turn",
+            headers=headers,
+            json={"text": "Please help with delivery"},
+        )
+        assert response.status_code == 200
+        assert store.get_case("ndr-language").language == "en"
+    finally:
+        app.dependency_overrides.clear()
+def test_closed_case_suppresses_further_ai_processing(tmp_path):
+    store = WorkflowStore(tmp_path / "closed-case.sqlite3")
+    store.ingest_case("ndr-closed", "awb-closed", "en")
+    store.set_state("ndr-closed", "resolved")
+    class ForbiddenAgent:
+        def interpret(self, *args, **kwargs):
+            raise AssertionError("AI must not process closed cases")
+    app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[get_agent] = lambda: ForbiddenAgent()
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer test-placeholder-ops-token"}
+    try:
+        response = client.post(
+            "/api/cases/ndr-closed/simulate-turn",
+            headers=headers,
+            json={"text": "Please deliver tomorrow"},
+        )
+        assert response.status_code == 200
+        assert response.json()["response"] is None
+        assert response.json()["action"] == "no_action"
+        assert store.get_case("ndr-closed").state == "resolved"
+        assert not any(
+            message["direction"] == "outbound"
+            for message in store.conversation("ndr-closed")
+        )
+    finally:
+        app.dependency_overrides.clear()
