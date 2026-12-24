@@ -19,7 +19,7 @@
 | Event ingestion and persistence | SQLite event journal, polling fallback, shared dedupe, cases/conversations/jobs and leases implemented; restart/dedupe tests pass |
 | Customer resolution journey | Local simulated outreach, timestamp-derived 30-minute contact deadline, inbound turns, policy handling, human takeover, STOP, localized polite close and dashboard state implemented; no real messages |
 | Reminder/escalation safety | Escalation requires reminder; reminder failure retries without escalation; same-time reminder runs first; takeover/opt-out suppress escalation |
-| AI integration | Structured local Ollama agent and deterministic guards/fallback; pre-change full 300-record baseline and current post-hoc 62-record exploratory result are documented; not an independent holdout |
+| AI integration | Structured local Ollama agent and deterministic guards/fallback; latest pre-promise-guard full 300-record run: 60.00% (159/265 mapped action accuracy), 32/32 explicit policy checks; current-policy rerun in progress; not an independent holdout |
 | Original datasets | 2,000 NDR/300 conversations validated; 2,000 workflow cases and jobs imported; repeat import yields 2,000 duplicates; raw data excluded from Git |
 | Gold outcome evaluation | Pre-change rules 57.36%, local agent 66.42% over 265 mapped labels. Current rules 51.32%; current agent exploratory 61.82% (34/55) on 62-record post-hoc split |
 | Dashboard | Authenticated searchable/paginated case queue filtered by state, brand, reason, language, opt-out and takeover; conversation/audit, metrics and takeover; API covered by TestClient |
