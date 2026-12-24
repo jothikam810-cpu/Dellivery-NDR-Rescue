@@ -64,9 +64,66 @@ _ABUSIVE = (
 )
 
 
+
+# Additional customer expressions across supported languages.
+_STOP += (
+    "stop messaging", "stop contacting me",
+    "no more messages", "message mat karo",
+    "मैसेज मत करो", "संदेश मत भेजो",
+    "செய்தி அனுப்ப வேண்டாம்",
+)
+
+_REFUSAL += (
+    "i never placed this order",
+    "i did not place this order",
+    "not my order", "reject the parcel",
+    "order nahi kiya", "order nahin kiya",
+    "मैंने ऑर्डर नहीं किया",
+    "मैंने यह ऑर्डर नहीं किया",
+    "நான் ஆர்டர் செய்யவில்லை",
+)
+
+_ADDRESS += (
+    "incorrect address", "wrong delivery address",
+    "address is wrong", "address is incorrect",
+    "galat address", "pata galat",
+    "गलत पता", "पता गलत",
+    "தவறான முகவரி",
+)
+
+_RESCHEDULE += (
+    "not at home", "not available today",
+    "out of town", "try again tomorrow",
+    "ghar par nahi", "ghar pe nahi",
+    "aaj available nahi",
+    "घर पर नहीं", "आज उपलब्ध नहीं",
+    "வீட்டில் இல்லை", "இன்று முடியாது",
+)
+
+_PREPAID += (
+    "no cash", "don't have cash",
+    "do not have cash", "cash not available",
+    "cash nahi hai", "cash nahin hai",
+    "नकद नहीं है", "पैसे नहीं हैं",
+    "பணம் இல்லை", "ஆன்லைனில் செலுத்த",
+)
+
+_HUMAN += (
+    "customer support", "speak to someone",
+    "talk to a person", "support team",
+    "किसी से बात करनी है",
+    "உதவி குழு",
+)
+
+
 def _contains_any(text: str, phrases: tuple[str, ...]) -> bool:
     lowered = text.casefold()
-    return any(phrase in lowered for phrase in phrases)
+    return any(
+        re.search(r"(?<!\w)" + re.escape(phrase.casefold()) + r"(?!\w)", lowered)
+        if phrase.isascii()
+        else phrase.casefold() in lowered
+        for phrase in phrases
+    )
 
 
 def detect_language(text: str) -> str:
