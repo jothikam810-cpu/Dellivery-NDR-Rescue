@@ -168,6 +168,130 @@ class TMSWriteResult:
     shipment_snapshot: JsonValue | None = None
 
 
+class TMSClient:
+    """Isolated TMS client with caller-provided credentials and persistent write fencing."""
+
+    def __init__(self, base_url: str, api_key: str, *, journal=None, http_client=None):
+        if not isinstance(base_url, str) or not base_url.strip():
+            raise ValueError("TMS base URL is required")
+        if not isinstance(api_key, str) or not api_key.strip():
+            raise ValueError("TMS API key is required")
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.http_client = http_client or httpx.Client(
+            base_url=self.base_url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=TIMEOUT,
+        )
+        if journal is not None:
+            self.journal = journal
+        else:
+            path = os.getenv("TMS_IDEMPOTENCY_DB_PATH", "./tms_idempotency.sqlite3")
+            self.journal = IdempotencyJournal(Path(path))
+
+    def _request(self, method: str, path: str, **kwargs):
+        response = self.http_client.request(
+            method,
+            path,
+            **kwargs,
+        )
+        response.raise_for_status()
+        return response.json()
+
+    def get_shipment(self, awb: str) -> dict:
+        path = f"/v1/shipments/{quote(awb, safe='')}"
+        return ShipmentResponse.model_validate(self._request("GET", path)).model_dump()
+
+    def get_ndr_events(self, *, awb: str) -> dict:
+        return NdrPageResponse.model_validate(
+            self._request("GET", "/v1/ndr", params={"status": "open", "awb": awb})
+        ).model_dump(exclude_unset=True)
+
+    def validate_pincode(self, pincode: str) -> dict:
+        return PincodeResponse.model_validate(
+            self._request("GET", f"/v1/pincodes/{quote(pincode, safe='')}")
+        ).model_dump()
+
+    @staticmethod
+    def _shipment_matches(action: str, payload: dict, shipment: dict) -> bool:
+        if not isinstance(shipment, dict):
+            return False
+        serialized = str(shipment).casefold()
+        if action == "schedule_reattempt":
+            date = payload.get("date")
+            return bool(date and date.casefold() in serialized)
+        if action == "correct_address":
+            return all(str(payload.get(key, "")).casefold() in serialized for key in ("line1", "city", "pincode"))
+        if action == "convert_prepaid":
+            return "prepaid" in serialized
+        if action == "rto":
+            return "rto" in serialized
+        if action == "opt_out":
+            return "opt" in serialized and "out" in serialized
+        return False
+
+    def _reconcile(self, action: str, awb: str, payload: dict) -> bool:
+        try:
+            shipment = self.get_shipment(awb)
+        except Exception:
+            return False
+        return self._shipment_matches(action, payload, shipment)
+
+    def _write(self, action: str, awb: str, path: str, payload: dict, idempotency_key: str) -> TMSWriteResult:
+        request_fingerprint = {"method": "POST", "path": path, "body": payload}
+        reservation = self.journal.reserve(idempotency_key, request_fingerprint)
+        if not reservation.created:
+            if reservation.state is OperationState.SUCCEEDED:
+                return TMSWriteResult(OperationState.SUCCEEDED, None)
+            if self._reconcile(action, awb, payload):
+                self.journal.mark_succeeded(idempotency_key, reservation.fingerprint)
+                return TMSWriteResult(OperationState.SUCCEEDED, None)
+            raise WriteOutcomeUncertain(idempotency_key)
+
+        try:
+            response = self.http_client.request(
+                "POST",
+                path,
+                json=payload,
+                headers={"Idempotency-Key": idempotency_key},
+            )
+            response.raise_for_status()
+            data = _json_adapter.validate_python(response.json()) if response.content else None
+            self.journal.mark_succeeded(idempotency_key, reservation.fingerprint)
+            return TMSWriteResult(OperationState.SUCCEEDED, data)
+        except Exception as error:
+            self.journal.mark_uncertain(idempotency_key, reservation.fingerprint)
+            if self._reconcile(action, awb, payload):
+                self.journal.mark_succeeded(idempotency_key, reservation.fingerprint)
+                return TMSWriteResult(OperationState.SUCCEEDED, None)
+            raise WriteOutcomeUncertain(idempotency_key, cause=error) from error
+
+    def schedule_reattempt(self, awb: str, body: dict, *, idempotency_key: str):
+        typed = ReattemptRequest.model_validate(body)
+        payload = typed.model_dump(mode="json")
+        return self._write("schedule_reattempt", awb, f"/v1/shipments/{quote(awb, safe='')}/reattempt", payload, idempotency_key)
+
+    def correct_address(self, awb: str, body: dict, *, idempotency_key: str):
+        typed = AddressRequest.model_validate(body)
+        serviceability = self.validate_pincode(typed.pincode)
+        if serviceability["pincode"] != typed.pincode or serviceability["valid"] is not True or serviceability["serviceable"] is not True:
+            raise ValueError("TMS reports the pincode as invalid or not serviceable")
+        payload = typed.model_dump(mode="json")
+        return self._write("correct_address", awb, f"/v1/shipments/{quote(awb, safe='')}/address", payload, idempotency_key)
+
+    def convert_to_prepaid(self, awb: str, *, idempotency_key: str):
+        payload = PaymentModeRequest().model_dump(mode="json")
+        return self._write("convert_prepaid", awb, f"/v1/shipments/{quote(awb, safe='')}/payment-mode", payload, idempotency_key)
+
+    def mark_rto(self, awb: str, reason: str, *, idempotency_key: str):
+        payload = RtoRequest(reason=reason).model_dump(mode="json")
+        return self._write("rto", awb, f"/v1/shipments/{quote(awb, safe='')}/rto", payload, idempotency_key)
+
+    def opt_out(self, awb: str, *, idempotency_key: str):
+        payload = OptOutRequest().model_dump(mode="json")
+        return self._write("opt_out", awb, f"/v1/shipments/{quote(awb, safe='')}/opt-out", payload, idempotency_key)
+
+
 def get_idempotency_journal():
     global _journal
     if _journal is None:

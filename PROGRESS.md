@@ -1,5 +1,11 @@
 # Original checkpoint tracker status
 
+## Block 1 evaluator batch - 2026-12-25
+- Added environment-gated evaluator conversation/message endpoints and isolated per-session TMS credentials.
+- Added persistent idempotency/lost-response read-only reconciliation to isolated TMS writes.
+- Targeted evaluator tests: 8 passed. Full suite: 259 passed, 10 subtests passed.
+- No live TMS writes, `.env`, `data/raw/`, or `*.sqlite3` repository files were used or modified.
+
 **Authoritative tracker received and reconciled:** all original IDs and descriptions are saved in `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md` (133 numbered checkpoints). Each ID has an evidence-backed status below. Mocked, locally tested, sandbox-verified and externally verified evidence remain distinct.
 
 | Measure | Evidence-based status |

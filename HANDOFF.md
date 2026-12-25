@@ -1,5 +1,12 @@
 # Continuous handoff
 
+## Block 1 start - 2026-12-25
+- Implementing official evaluator endpoints from the current request contract, gated behind `EVAL_ENDPOINTS_ENABLED` (default false).
+- Baseline requested: commit `4bb42f5` (251 passed, 10 subtests). Repository status includes pre-existing untracked source brief/documentation files; preserve them.
+- No `.env`, `data/raw/`, `*.sqlite3`, live TMS writes, or GitHub push will be performed.
+- Completed: isolated evaluator TMS client/session routing, persistent write fencing/lost-response reconciliation, and fake-HTTP endpoint tests.
+- Targeted evaluator suite: 8 passed. Full regression: 259 passed, 10 subtests passed.
+
 ## Current position
 
 - Milestone: M3/M4 conversation-to-action integration, with M5 dashboard work in place. The original tracker is saved at `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md` and all 133 IDs have evidence-backed statuses in `PROGRESS.md`: 71 locally/sandbox verified (53.38%), 11 fully complete, 39 partial, 12 externally blocked, 11 not started. The 91/133 target is not met.

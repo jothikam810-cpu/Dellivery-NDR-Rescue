@@ -58,6 +58,10 @@ async def lifespan(application: FastAPI):
 
 app = FastAPI(title="Dellivery NDR Rescue", version="0.1.0", lifespan=lifespan)
 
+from backend.app.eval_router import router as eval_router
+
+app.include_router(eval_router)
+
 # Retain the original dashboard at / as a known-good fallback.
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
