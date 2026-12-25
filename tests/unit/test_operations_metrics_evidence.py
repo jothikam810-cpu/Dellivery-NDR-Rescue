@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from backend.app.workflow.store import WorkflowStore
 from backend.app.workflow.operations_metrics import shipment_observation
+from backend.app.workflow.operations_metrics import summarize
 
 class OperationsMetricsTests(unittest.TestCase):
     def setUp(self):
@@ -48,6 +49,7 @@ class OperationsMetricsTests(unittest.TestCase):
         self.assertEqual(m["median_resolution_minutes"], 10.0)
         self.assertEqual(m["resolution_sample_size"], 1)
         self.assertIsNone(m["rescued"])
+        self.store.ingest_case("n", "awb")
         self.store.observe_shipment("n", {"awb":"awb","status":"delivered","timeline":[]})
         self.assertEqual(self.store.operations_metrics()["rescued"], 0)
         self.store.observe_shipment("n", {"awb":"awb","status":"delivered","timeline":[
@@ -60,6 +62,24 @@ class OperationsMetricsTests(unittest.TestCase):
         self.assertEqual(m["rescued"], 1)
         self.assertEqual(m["rescued_percentage"], 100.0)
         self.assertNotIn("private address", str(self.store.shipment_observation("n")))
+
+    def test_cost_per_rescued_shipment_metric_is_exposed(self):
+        now = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+        metrics = summarize(
+            [{"ndr_id": "n", "awb": "awb", "state": "resolved", "opted_out": False,
+              "created_at": "2026-12-24T09:00:00+00:00", "outreach_deadline_at": None}],
+            [],
+            [],
+            [{"ndr_id": "n", "action": "convert_prepaid", "updated_at": "2026-12-24T10:00:00+00:00"}],
+            [{"ndr_id": "n", "status": "delivered", "delivered_at": "2026-12-24T11:00:00+00:00"}],
+            [],
+            now,
+            messaging_cost=5,
+            agent_cost=3,
+            rto_cost_saved=2,
+        )
+        self.assertEqual(metrics["rescued"], 1)
+        self.assertEqual(metrics["cost_per_rescued_shipment_inr"], 6.0)
 
     def test_accepted_not_verified_cannot_count_as_rescue(self):
         self.store.ingest_case("n", "awb")

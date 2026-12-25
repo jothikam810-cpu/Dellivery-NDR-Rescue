@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import json
+import os
 from uuid import uuid4
 from contextlib import closing
 from dataclasses import dataclass
@@ -395,7 +396,18 @@ class WorkflowStore:
             observations = [dict(x) for x in db.execute("SELECT ndr_id, status, delivered_at FROM shipment_observations")]
             jobs = [dict(x) for x in db.execute("SELECT state, due_at FROM workflow_jobs")]
             db.commit()
-        return summarize(cases, outreach, resolutions, dispatches, observations, jobs, datetime.now(timezone.utc))
+        def cost(name, default=0.0):
+            try:
+                return float(os.getenv(name, default))
+            except (TypeError, ValueError):
+                return default
+        return summarize(
+            cases, outreach, resolutions, dispatches, observations, jobs, datetime.now(timezone.utc),
+            messaging_cost=cost("RESCUE_MESSAGING_COST_INR"),
+            agent_cost=cost("RESCUE_AGENT_COST_INR"),
+            reattempt_cost=cost("RESCUE_REATTEMPT_COST_INR"),
+            rto_cost_saved=cost("RESCUE_RTO_COST_SAVED_INR"),
+        )
 
     def get_action_dispatch(self, action_id: str) -> dict | None:
         with closing(self._connect()) as db:

@@ -70,7 +70,7 @@ class WorkflowScheduler:
                         self.store.finish_job(job.key)
                         continue
                     intent = IntentResult(Intent.UNKNOWN, case.language or "en", 0.0, False)
-                    draft = draft_reply(intent)
+                    draft = draft_reply(intent, case.brand)
                     text = draft.text or ""
                     if job.kind == "reminder":
                         prefix = {

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from backend.app.config.brands import get_brand_config
 from backend.app.workflow.intent import Intent, IntentResult
 
 
@@ -62,14 +63,23 @@ _TEMPLATES = {
 }
 
 
-def draft_reply(result: IntentResult) -> ReplyDraft:
+def draft_reply(result: IntentResult, brand: str | None = None) -> ReplyDraft:
     if result.intent is Intent.STOP:
         return ReplyDraft(None, False, True)
     language = result.language if result.language in _TEMPLATES else "en"
     intent = Intent.HUMAN if result.frustrated else result.intent
     if intent is Intent.CUSTOMER_UNAVAILABLE:
         intent = Intent.RESCHEDULE
+    config = get_brand_config(brand)
     template = _TEMPLATES[language].get(intent, _TEMPLATES[language][Intent.UNKNOWN])
+    if config.display_name != "Delivery Support":
+        template = f"{config.display_name}: {template}"
+    if config.support_contact:
+        template = f"{template} Support: {config.support_contact}"
+    if config.policy_overrides:
+        policies = " ".join(str(value) for value in config.policy_overrides.values())
+        if policies:
+            template = f"{template} {policies}"
     requires_confirmation = result.intent in {
         Intent.REFUSAL,
         Intent.ADDRESS_CORRECTION,

@@ -9,6 +9,14 @@ from backend.app.integrations.tms.events import ingest_ndr_event
 from backend.app.integrations.tms.idempotency import IdempotencyJournal
 from backend.app.integrations.tms.schemas import NdrEvent
 from backend.app.workflow.store import WorkflowStore
+from backend.app.workflow.replies import draft_reply
+from backend.app.workflow.intent import Intent, IntentResult
+
+
+def brand_escalation_reply(language: str, brand: str | None = None) -> str:
+    """Build the escalation/reminder reply through the live brand-aware reply path."""
+    draft = draft_reply(IntentResult(Intent.HUMAN, language or "en", 1.0, False), brand)
+    return draft.text or ""
 
 
 def outreach_deadline(attempted_at: str | None) -> datetime | None:

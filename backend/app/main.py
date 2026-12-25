@@ -391,7 +391,7 @@ def simulate_customer_turn(
                 "requires_confirmation": True, "provider": "parameter_collection", "channel": "simulated",
                 "tms_action_executed": False, "action_confirmed": False}
     context = store.conversation(ndr_id)[-10:]
-    result = agent.interpret(turn.text, context)
+    result = agent.interpret(turn.text, context, brand=case.brand)
     if result.intent.value == "stop":
         store.set_opt_out(ndr_id)
         store.set_pending_action(ndr_id, Action.OPT_OUT.value)

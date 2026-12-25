@@ -115,7 +115,7 @@ class NdrAgent:
         self.provider = provider or OllamaProvider()
         self.confidence_threshold = confidence_threshold
 
-    def interpret(self, customer_text: str, context: list[dict] | None = None) -> AgentResult:
+    def interpret(self, customer_text: str, context: list[dict] | None = None, *, brand: str | None = None) -> AgentResult:
         try:
             rules = classify_intent(customer_text)
             if _INJECTION.search(customer_text) or any(
@@ -144,7 +144,7 @@ class NdrAgent:
             )
             if intent is not Intent.STOP and not abusive and confidence < self.confidence_threshold:
                 decision = type(decision)(Action.ESCALATE, False, "AI confidence below threshold")
-            template = draft_reply(IntentResult(intent, language, confidence, rules.frustrated))
+            template = draft_reply(IntentResult(intent, language, confidence, rules.frustrated), brand)
             text = polite_close_reply(language) if abusive and intent is not Intent.STOP else (
                 template.text if rule_override else output.response.strip()
             )
@@ -166,7 +166,7 @@ class NdrAgent:
             )
         except Exception as error:
             classified = classify_intent(customer_text)
-            fallback = draft_reply(classified)
+            fallback = draft_reply(classified, brand)
             abusive = is_abusive_message(customer_text) or classified.intent is Intent.ABUSIVE
             decision = decide_action(classified, abusive=abusive)
             response = polite_close_reply(classified.language) if abusive else fallback.text

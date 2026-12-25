@@ -3,6 +3,8 @@ from datetime import datetime, timezone
 from statistics import median
 import re
 
+from backend.app.economics import estimated_cost_per_rescue
+
 RECOVERY_ACTIONS = {"schedule_reattempt", "correct_address", "convert_prepaid"}
 
 
@@ -48,7 +50,8 @@ def shipment_observation(awb, snapshot):
     }
 
 
-def summarize(cases, outreach, resolutions, dispatches, observations, jobs, now):
+def summarize(cases, outreach, resolutions, dispatches, observations, jobs, now,
+             *, messaging_cost=0.0, agent_cost=0.0, reattempt_cost=0.0, rto_cost_saved=0.0):
     # Shipment-level counts use the latest local NDR case by creation timestamp;
     # a shipment is never counted twice in the same KPI.
     latest = {}
@@ -99,6 +102,15 @@ def summarize(cases, outreach, resolutions, dispatches, observations, jobs, now)
                 delivered = parse_time(obs["delivered_at"])
                 if obs["status"] == "delivered" and delivered and any(t <= delivered for t in recovery_times):
                     rescued += 1
+    cost_per_rescue = None
+    if rescued:
+        cost_per_rescue = estimated_cost_per_rescue(
+            rescued_count=rescued,
+            messaging_cost=messaging_cost,
+            agent_cost=agent_cost,
+            reattempt_cost=reattempt_cost,
+            rto_cost_saved=rto_cost_saved,
+        )
     return {
         "case_count": len(cases),
         "shipment_count": len(selected),
@@ -119,6 +131,7 @@ def summarize(cases, outreach, resolutions, dispatches, observations, jobs, now)
         "rescue_checked_shipments": checked_count,
         "rescued": rescued if checked_count else None,
         "rescued_percentage": round(100 * rescued / eligible, 2) if checked_count and eligible else None,
+        "cost_per_rescued_shipment_inr": round(cost_per_rescue, 2) if cost_per_rescue is not None else None,
         "pending_jobs": sum(j["state"] == "pending" for j in jobs),
         "overdue_jobs": sum(j["state"] == "pending" and (parse_time(j["due_at"]) or now) <= now for j in jobs),
         "note": "Contact is simulated. Rescue is a lower-bound observed delivery-after-verified-intervention rate, not causal attribution. Unchecked shipments are not assumed delivered.",

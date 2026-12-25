@@ -1,5 +1,10 @@
 # Continuous handoff
 
+## Block 5 start - 2026-12-26
+- Wiring per-brand configuration into live replies/escalation and rescue economics into operations metrics/dashboard.
+- Completed: brand-aware live reply drafts/reminders, cost-per-rescue operations metric/dashboard KPI, and React zero-filter-result messaging.
+- React bundle rebuilt; targeted suite 26 passed; full suite 289 passed, 10 subtests passed.
+
 ## Block 3 start - 2026-12-25
 - Implementing stretch goals G2 per-brand configuration and G1 cost-per-rescue helper.
 - Existing evaluator contracts and restricted files remain unchanged.
