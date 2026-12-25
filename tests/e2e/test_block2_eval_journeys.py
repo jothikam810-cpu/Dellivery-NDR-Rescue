@@ -1,13 +1,28 @@
 """Synthetic Block 2 cross-layer journeys; all TMS interactions are mocked."""
 
+from datetime import datetime as RealDateTime
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 import backend.app.eval_router as eval_router
 import backend.app.main as main
+import backend.app.integrations.tms.schemas as tms_schemas
+import backend.app.workflow.parameters as workflow_parameters
 from backend.app.workflow.agent import AgentResult
 from backend.app.workflow.intent import Action, Intent
+
+
+class FrozenTuesday(RealDateTime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 12, 22, 12, tzinfo=tz)
+
+
+def freeze_weekday(monkeypatch):
+    monkeypatch.setattr(workflow_parameters, "datetime", FrozenTuesday)
+    monkeypatch.setattr(tms_schemas, "datetime", FrozenTuesday)
 
 
 class JourneyAgent:
@@ -96,7 +111,8 @@ def create(client, awb, key):
         ("TA-AWB", "ta-key", "rto return", "rto"),
     ],
 )
-def test_multilingual_evaluator_journeys(enabled_eval, awb, key, turn, action):
+def test_multilingual_evaluator_journeys(enabled_eval, monkeypatch, awb, key, turn, action):
+    freeze_weekday(monkeypatch)
     conversation = create(enabled_eval, awb, key)
     response = enabled_eval.post(
         f"/api/eval/conversations/{conversation}/messages",

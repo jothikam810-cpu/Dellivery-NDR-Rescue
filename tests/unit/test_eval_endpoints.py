@@ -1,13 +1,27 @@
 import httpx
 import pytest
+from datetime import datetime as RealDateTime
 from fastapi.testclient import TestClient
 
 import backend.app.eval_router as eval_router
 import backend.app.main as main
+import backend.app.integrations.tms.schemas as tms_schemas
+import backend.app.workflow.parameters as workflow_parameters
 from backend.app.integrations.tms.client import TMSClient
 from backend.app.integrations.tms.idempotency import IdempotencyJournal
 from backend.app.workflow.agent import AgentResult
 from backend.app.workflow.intent import Action, Intent
+
+
+class FrozenTuesday(RealDateTime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 12, 22, 12, tzinfo=tz)
+
+
+def freeze_weekday(monkeypatch):
+    monkeypatch.setattr(workflow_parameters, "datetime", FrozenTuesday)
+    monkeypatch.setattr(tms_schemas, "datetime", FrozenTuesday)
 
 
 class FakeAgent:
@@ -135,7 +149,8 @@ def test_stop_opt_out_suppresses_followup(eval_app):
         ("rto return", "confirm", "/rto"),
     ],
 )
-def test_confirmed_write_back(eval_app, initial, confirmed, action_path):
+def test_confirmed_write_back(eval_app, monkeypatch, initial, confirmed, action_path):
+    freeze_weekday(monkeypatch)
     client, clients = eval_app
     key = "key-" + action_path.replace("/", "-")
     conversation = create(eval_app, key=key).json()["conversation_id"]
@@ -146,6 +161,7 @@ def test_confirmed_write_back(eval_app, initial, confirmed, action_path):
 
 
 def test_lost_response_reconciles_without_duplicate_post(monkeypatch, tmp_path):
+    freeze_weekday(monkeypatch)
     monkeypatch.setenv("EVAL_ENDPOINTS_ENABLED", "true")
     monkeypatch.setenv("TMS_BASE_URL", "https://fake.invalid")
     monkeypatch.setattr(eval_router, "NdrAgent", lambda: FakeAgent())
