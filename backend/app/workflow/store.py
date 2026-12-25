@@ -104,6 +104,13 @@ class WorkflowStore:
             db.execute("""CREATE TABLE IF NOT EXISTS action_proposals (
                 action_id TEXT PRIMARY KEY, payload TEXT NOT NULL
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS action_dispatches (
+                action_id TEXT PRIMARY KEY, ndr_id TEXT NOT NULL REFERENCES ndr_cases(ndr_id),
+                awb TEXT NOT NULL, action TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('running','verified','accepted_unverified','uncertain','failed')),
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_dispatch_awb ON action_dispatches(awb, status)")
             message_columns = {
                 row["name"] for row in db.execute("PRAGMA table_info(ndr_messages)").fetchall()
             }
@@ -315,6 +322,66 @@ class WorkflowStore:
             "pending_action = NULL, pending_action_id = NULL, action_confirmed = 0",
             (), audit_action="customer_cancelled_pending_action",
         )
+
+    def claim_action_dispatch(self, ndr_id: str, action_id: str) -> bool:
+        """Durably reserve one confirmed action per shipment before any HTTP write."""
+        now = self._now()
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id=?", (ndr_id,)).fetchone()
+            if not row or row["pending_action_id"] != action_id or not row["action_confirmed"]:
+                return False
+            action = row["pending_action"]
+            if action != "opt_out" and (row["state"] != "open" or row["opted_out"] or row["human_takeover"]):
+                return False
+            if db.execute("SELECT 1 FROM action_dispatches WHERE action_id=?", (action_id,)).fetchone():
+                return False
+            # STOP may still be dispatched after a previous ambiguous action,
+            # but never while another write is actively in flight.
+            blocked = ("running",) if action == "opt_out" else ("running", "uncertain", "accepted_unverified")
+            placeholders = ",".join("?" for _ in blocked)
+            if db.execute(
+                f"SELECT 1 FROM action_dispatches WHERE awb=? AND status IN ({placeholders})",
+                (row["awb"], *blocked),
+            ).fetchone():
+                return False
+            db.execute("INSERT INTO action_dispatches VALUES (?, ?, ?, ?, 'running', ?, ?)",
+                       (action_id, ndr_id, row["awb"], action, now, now))
+            self._audit(db, ndr_id, f"tms_action_{action}_dispatched", now)
+            db.commit()
+            return True
+
+    def get_action_dispatch(self, action_id: str) -> dict | None:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT * FROM action_dispatches WHERE action_id=?", (action_id,)).fetchone()
+            return dict(row) if row else None
+
+    def finish_action_dispatch(self, action_id: str, status: str, *, reconcile: bool = False) -> bool:
+        """Fence stale completion: never clear a newer proposal or override takeover."""
+        if status not in {"verified", "accepted_unverified", "uncertain", "failed"}:
+            raise ValueError("Unsupported dispatch status")
+        now = self._now()
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            dispatch = db.execute("SELECT * FROM action_dispatches WHERE action_id=?", (action_id,)).fetchone()
+            allowed = {"uncertain", "accepted_unverified"} if reconcile else {"running"}
+            if not dispatch or dispatch["status"] not in allowed or (reconcile and status != "verified"):
+                return False
+            db.execute("UPDATE action_dispatches SET status=?, updated_at=? WHERE action_id=?",
+                       (status, now, action_id))
+            row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id=?", (dispatch["ndr_id"],)).fetchone()
+            if row and row["pending_action_id"] == action_id and row["action_confirmed"]:
+                if status == "verified":
+                    db.execute("""UPDATE ndr_cases SET pending_action=NULL, pending_action_id=NULL,
+                        action_confirmed=0, state=CASE WHEN opted_out=0 AND human_takeover=0
+                        AND ?!='opt_out' THEN 'resolved' ELSE state END, updated_at=?
+                        WHERE ndr_id=?""", (dispatch["action"], now, dispatch["ndr_id"]))
+                elif not row["human_takeover"] and not row["opted_out"]:
+                    db.execute("UPDATE ndr_cases SET state='escalated', updated_at=? WHERE ndr_id=?",
+                               (now, dispatch["ndr_id"]))
+            self._audit(db, dispatch["ndr_id"], f"tms_action_{dispatch['action']}_{status}", now)
+            db.commit()
+            return True
 
     def record_tms_action(self, ndr_id: str, action: str, outcome: str) -> Case:
         if outcome not in {"succeeded", "uncertain", "failed"}:

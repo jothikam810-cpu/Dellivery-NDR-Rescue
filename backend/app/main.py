@@ -171,8 +171,10 @@ def get_case(
     case = store.get_case(ndr_id)
     if case is None:
         raise HTTPException(status_code=404, detail="Case not found")
+    dispatch = store.get_action_dispatch(case.pending_action_id) if case.pending_action_id else None
     return {
         "case": asdict(case),
+        "dispatch_status": dispatch["status"] if dispatch else None,
         "conversation": store.conversation(ndr_id),
         "audit": store.audit_entries(ndr_id),
     }
@@ -427,20 +429,59 @@ def execute_confirmed_action(
         raise HTTPException(status_code=409, detail="Payload differs from customer confirmation")
     key_material = f"{ndr_id}:{case.pending_action_id}".encode("utf-8")
     idempotency_key = "workflow-" + hashlib.sha256(key_material).hexdigest()[:32]
+    if not store.claim_action_dispatch(ndr_id, case.pending_action_id):
+        raise HTTPException(status_code=409, detail="Action already dispatched or blocked by current shipment state")
     try:
         execute_tms_action(case.pending_action, case.awb, payload, idempotency_key)
     except Exception as error:
         if getattr(error, "escalation_required", False):
-            store.record_tms_action(ndr_id, case.pending_action, "uncertain")
+            store.finish_action_dispatch(case.pending_action_id, "uncertain")
             return {"action": case.pending_action, "outcome": "uncertain", "escalated": True,
-                    "delivery_verified": False}
+                    "action_verified": False, "delivery_verified": False}
         if isinstance(error, ValueError):
+            store.finish_action_dispatch(case.pending_action_id, "failed")
             raise HTTPException(status_code=422, detail="TMS action validation failed")
-        raise HTTPException(status_code=502, detail=f"TMS action failed: {type(error).__name__}")
-    store.record_tms_action(ndr_id, case.pending_action, "succeeded")
-    return {"action": case.pending_action, "outcome": "tms_write_accepted",
+        store.finish_action_dispatch(case.pending_action_id, "uncertain")
+        raise HTTPException(status_code=502, detail="TMS action outcome requires reconciliation")
+    verified = verify_tms_state(case.pending_action, case.awb, payload)
+    store.finish_action_dispatch(case.pending_action_id, "verified" if verified else "accepted_unverified")
+    return {"action": case.pending_action,
+            "outcome": "tms_state_verified" if verified else "tms_write_accepted_unverified",
+            "action_verified": verified, "escalated": not verified,
             "delivery_verified": False, "idempotency_key": idempotency_key}
 
+
+def verify_tms_state(action: str, awb: str, payload: dict) -> bool:
+    from backend.app.integrations.tms import client as tms
+    from backend.app.integrations.tms.verification import action_state_matches
+    try:
+        return action_state_matches(action, awb, payload, tms.get_shipment(awb))
+    except Exception:
+        # Neither raw response nor customer PII is logged or returned.
+        return False
+
+
+@app.post("/api/cases/{ndr_id}/reconcile-action")
+def reconcile_action(
+    ndr_id: str, _: None = Depends(require_operator),
+    store: WorkflowStore = Depends(get_store),
+):
+    """Read-only TMS reconciliation; never repeats a POST."""
+    case = store.get_case(ndr_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if not case.pending_action_id or not case.action_confirmed:
+        raise HTTPException(status_code=409, detail="No confirmed action to reconcile")
+    dispatch = store.get_action_dispatch(case.pending_action_id)
+    if not dispatch or dispatch["status"] not in {"uncertain", "accepted_unverified"}:
+        raise HTTPException(status_code=409, detail="No reconcilable dispatch")
+    payload = store.get_proposal(case.pending_action_id) or {}
+    verified = verify_tms_state(case.pending_action, case.awb, payload)
+    if verified and not store.finish_action_dispatch(case.pending_action_id, "verified", reconcile=True):
+        raise HTTPException(status_code=409, detail="Dispatch state changed")
+    return {"action": case.pending_action, "action_verified": verified,
+            "outcome": "tms_state_verified" if verified else dispatch["status"],
+            "delivery_verified": False, "escalated": not verified}
 
 @app.post("/api/sync")
 def sync_from_tms(

@@ -142,6 +142,8 @@ def test_confirmed_tms_action_requires_write_gate_and_is_operator_authorized(mon
     calls = []
     monkeypatch.setattr("backend.app.main.execute_tms_action",
                         lambda *args: calls.append(args))
+    monkeypatch.setattr("backend.app.integrations.tms.client.get_shipment",
+                        lambda awb: {"awb": awb, "payment_mode": "prepaid"})
     app.dependency_overrides[get_store] = lambda: store
     client = TestClient(app)
     headers = {"Authorization": "Bearer test-placeholder-ops-token"}
@@ -158,11 +160,12 @@ def test_confirmed_tms_action_requires_write_gate_and_is_operator_authorized(mon
             "/api/cases/ndr-confirmed/execute-action", headers=headers, json={"payload": {}}
         )
         assert result.status_code == 200
-        assert result.json()["outcome"] == "tms_write_accepted"
+        assert result.json()["outcome"] == "tms_state_verified"
+        assert result.json()["action_verified"] is True
         assert result.json()["delivery_verified"] is False
         assert calls[0][0:3] == ("convert_prepaid", "awb-confirmed", {})
         assert store.get_case("ndr-confirmed").state == "resolved"
-        assert store.audit_entries("ndr-confirmed")[-1]["action"] == "tms_action_convert_prepaid_succeeded"
+        assert store.audit_entries("ndr-confirmed")[-1]["action"] == "tms_action_convert_prepaid_verified"
         duplicate = client.post(
             "/api/cases/ndr-confirmed/execute-action", headers=headers, json={"payload": {}}
         )

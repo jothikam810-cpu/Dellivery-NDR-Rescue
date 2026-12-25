@@ -20,6 +20,8 @@ def test_persistent_payload_and_substitution(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setenv("TMS_WRITES_ENABLED", "true")
     monkeypatch.setattr("backend.app.main.execute_tms_action", lambda *args: calls.append(args))
+    monkeypatch.setattr("backend.app.integrations.tms.client.get_shipment",
+                        lambda awb: {"awb": awb, "address": payload})
     app.dependency_overrides[get_store] = lambda: store
     try:
         client = TestClient(app)

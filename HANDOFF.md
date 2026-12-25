@@ -73,3 +73,9 @@ git diff --check
 ## Scheduler lifecycle batch
 - Automatic follow-up policy, atomic escalation and source-derived SLA deadline added.
 - Targeted and full regression passed. Historical SLA backfill and TMS read-back remain pending.
+
+## TMS verification and dispatch safety batch
+- Checkpoints 025–026, 058–063: persistent per-action/per-shipment dispatch claim, explicit read-back verification, read-only reconciliation, stale completion fencing; mocked/local evidence.
+- Accepted but unverified writes escalate; a verified action is not proof of delivery. In-flight/crash-ambiguous claims remain blocked for operator investigation. No live TMS writes performed. Historical checkpoint totals require reconciliation.
+- Full regression: 237 passed.
+- Next mandatory batch: evaluator contracts and end-to-end submission flow; then dashboard and deployment.

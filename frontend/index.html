@@ -64,6 +64,7 @@
     <div id="actionState" class="muted"></div>
     <div id="actionFields"></div>
     <button id="executeAction">Execute through TMS</button>
+    <button id="reconcileAction" class="secondary" hidden>Verify TMS state (read only)</button>
     <div class="muted">Execution is disabled unless the operator enables the server-side TMS write gate. Successful write acceptance does not prove delivery.</div>
   </section>
   <script>
@@ -85,7 +86,7 @@
         activeNdr = id;
         const data = await api(`/api/cases/${encodeURIComponent(id)}`);
         activeCase = data.case;
-        renderActionPanel(data.case);
+        renderActionPanel(data.case, data.dispatch_status);
         const log = document.querySelector('#conversation');
         log.replaceChildren();
         for (const item of data.conversation) {
@@ -104,7 +105,7 @@
         message.textContent = '';
       } catch (error) { message.textContent = error.message; }
     }
-    function renderActionPanel(item) {
+    function renderActionPanel(item, dispatchStatus) {
       const panel = document.querySelector('#tmsActionPanel');
       const fields = document.querySelector('#actionFields');
       fields.replaceChildren();
@@ -126,7 +127,9 @@
         input.required = true;
         label.append(input); fields.append(label);
       }
-      document.querySelector('#executeAction').disabled = !item.action_confirmed;
+      document.querySelector('#executeAction').disabled = !item.action_confirmed || Boolean(dispatchStatus);
+      document.querySelector('#reconcileAction').hidden = !['uncertain','accepted_unverified'].includes(dispatchStatus);
+      if (dispatchStatus) document.querySelector('#actionState').textContent += ' · ' + dispatchStatus;
     }
     async function executeAction() {
       if (!activeNdr || !activeCase?.action_confirmed) { message.textContent = 'A customer-confirmed action is required.'; return; }
@@ -140,7 +143,15 @@
           method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({payload})
         });
         await openCase(activeNdr);
-        message.textContent = `TMS action outcome: ${result.outcome}. Delivery verified: ${result.delivery_verified}.`;
+        message.textContent = `TMS action outcome: ${result.outcome}. Action state verified: ${result.action_verified}. Delivery verified: ${result.delivery_verified}.`;
+      } catch (error) { message.textContent = error.message; }
+    }
+    async function reconcileAction() {
+      if (!activeNdr) return;
+      try {
+        const result = await api(`/api/cases/${encodeURIComponent(activeNdr)}/reconcile-action`, {method:'POST'});
+        await openCase(activeNdr);
+        message.textContent = `Reconciliation: ${result.outcome}. Delivery verified: ${result.delivery_verified}.`;
       } catch (error) { message.textContent = error.message; }
     }
     async function sendTurn() {
@@ -218,6 +229,7 @@
     }
     document.querySelector('#sendTurn').addEventListener('click', sendTurn);
     document.querySelector('#executeAction').addEventListener('click', executeAction);
+    document.querySelector('#reconcileAction').addEventListener('click', reconcileAction);
     document.querySelector('#sync').addEventListener('click', syncTms);
   </script>
 </body>

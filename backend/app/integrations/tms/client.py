@@ -193,8 +193,7 @@ def _write(path, payload, idempotency_key, *, awb=None, journal=None):
     if not reservation.created:
         if reservation.state is OperationState.SUCCEEDED:
             return TMSWriteResult(OperationState.SUCCEEDED, None)
-        if reservation.state is OperationState.PENDING:
-            operation_journal.mark_uncertain(idempotency_key, reservation.fingerprint)
+        # An existing PENDING reservation may belong to a live worker. Do not change it.
         snapshot = _shipment_snapshot(awb)
         raise WriteOutcomeUncertain(idempotency_key, snapshot)
 

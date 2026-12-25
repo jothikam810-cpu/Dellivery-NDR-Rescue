@@ -68,3 +68,9 @@ Continue source-backed original requirements and end-to-end testing. The 300-rec
 
 ### Manual security batch
 077–078: external provider boundary now sends fixed-vocabulary intent/language signals only; raw conversation stays local. 081: explicit injection patterns escalate before inference; not comprehensive adversarial coverage. All three remain partial pending local verification and broader acceptance evidence.
+
+## TMS verification and dispatch safety batch
+- Checkpoints 025–026, 058–063: persistent per-action/per-shipment dispatch claim, explicit read-back verification, read-only reconciliation, stale completion fencing; mocked/local evidence.
+- Accepted but unverified writes escalate; a verified action is not proof of delivery. In-flight/crash-ambiguous claims remain blocked for operator investigation. No live TMS writes performed. Historical checkpoint totals require reconciliation.
+- Full regression: 237 passed.
+- Next mandatory batch: evaluator contracts and end-to-end submission flow; then dashboard and deployment.
