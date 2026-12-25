@@ -15,6 +15,7 @@ data/raw/
 data/processed/
 docs/client_brief.md
 docs/kickoff_transcript.md
+docs/source/
 *.db
 *.sqlite3
 *.log

@@ -4,11 +4,13 @@
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Latest result: **130 passed in 4.50s**. The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers persistent action confirmation, operator/write-gated TMS action dispatch, uncertain-write escalation, timestamp-derived outreach deadlines through integrated TMS sync, TMS adapters/retries/idempotency, workflow persistence, multilingual policy guards, AI fallback, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
+Latest result: **289 passed, 10 subtests passed** (29.25s). The suite uses mocked TMS responses, sanitized fixtures and temporary SQLite databases. It covers evaluator endpoints, persistent action confirmation, operator/write-gated TMS action dispatch, uncertain-write escalation, timestamp-derived outreach deadlines through integrated TMS sync, TMS adapters/retries/idempotency, workflow persistence, multilingual policy guards, AI fallback, reminder-before-escalation ordering, authenticated operations API including search/filter/pagination, per-brand live reply configuration, rescue-cost metric exposure, local dataset import privacy and simulated resolution journeys. No local test failed or was blocked.
+
+The environment-gated evaluator router is implemented in `backend/app/eval_router.py`, with isolated per-session credential propagation and mocked write/lost-response tests. This is implementation and test evidence, not live customer or live-TMS-write verification.
 
 ## TMS sandbox schema checks
 
-Minimal read-only checks observed NDR envelope fields `data`, `next_page`, `page`, `per_page`, `total`; event ID `ndr_id`; shipment ref `awb`; shipment string status and timeline entries with string `at`, `event`, `detail`; and pincode string plus boolean `valid`/`serviceable`. Only sanitized field names and non-sensitive status labels are retained. No live writes, tenant creation or webhook registration were performed. Historical 2,000-record TMS retrieval metrics (40 pages, 94.91 seconds, five transient HTTP 500 recoveries) remain user-reported and unreproduced here.
+Minimal read-only checks observed NDR envelope fields `data`, `next_page`, `page`, `per_page`, `total`; event ID `ndr_id`; shipment ref `awb`; shipment string status and timeline entries with string `at`, `event`, `detail`; and pincode string plus boolean `valid`/`serviceable`. Only sanitized field names and non-sensitive status labels are retained. No live writes, tenant creation or webhook registration were performed. A reproduced TMS read sync completed 40 pages / 2,000 records with 4 transient HTTP 500 responses recovered by backoff.
 
 ## Original pilot data validation and workflow import
 

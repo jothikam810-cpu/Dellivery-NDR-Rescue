@@ -1,5 +1,11 @@
 # Original checkpoint tracker status
 
+## Block 5 and Block 6 documentation update - 2026-12-26
+- Full pytest regression: **289 passed, 10 subtests passed**.
+- `backend/app/eval_router.py` implements the environment-gated `/api/eval/conversations` endpoints and isolated per-session TMS credentials.
+- Block 4/5: per-brand `brands.py` configuration is wired into live replies/reminders; `cost_per_rescued_shipment_inr` is exposed in operations metrics and the React KPI; React empty-filter searches show "No matching cases found."
+- A reproduced read-only/live-read TMS sync completed 40 pages / 2,000 records with 4 transient HTTP 500 responses recovered by backoff (no live writes).
+
 ## Block 3 stretch goals - 2026-12-25
 - G2: safe per-brand configuration added with neutral single-brand defaults and validated overrides.
 - G1: pure estimated cost-per-rescue helper added and optionally wired to pilot reporting.
@@ -25,7 +31,7 @@
 | Remaining checkpoint statuses | 39 partially implemented; 12 externally blocked; 11 not started; these sum with 71 verified to 133 |
 | Immediate target | 91/133 (68.42%); not reached. No unsupported statuses were upgraded to meet the target |
 | Additional enhancements | 0/8 verified; separate tracker at `ENHANCEMENTS.md` |
-| Latest full regression | 130 passed, 0 failed, 0 blocked (`.venv\Scripts\python.exe -m pytest -q`, 4.66s) |
+| Latest full regression | 289 passed, 10 subtests passed (`.venv\Scripts\python.exe -m pytest -q`) |
 | Current milestone | M3/M4 conversation-to-action integration; next workflow-specific checkpoint is 031 (partially implemented) |
 
 ## Original checkpoint reconciliation
@@ -65,7 +71,7 @@ Evidence key:
 | Original datasets | 2,000 NDR/300 conversations validated; 2,000 workflow cases and jobs imported; repeat import yields 2,000 duplicates; raw data excluded from Git |
 | Gold outcome evaluation | Pre-change rules 57.36%, local agent 66.42% over 265 mapped labels. Current rules 51.32%; current agent exploratory 61.82% (34/55) on 62-record post-hoc split |
 | Dashboard | Authenticated searchable/paginated case queue; local WhatsApp-style simulated conversation view, audit events, metrics and takeover; no live WhatsApp provider; API covered by TestClient |
-| Evaluator contracts | Tracker requires two environment-gated evaluator endpoints, but supplied authoritative docs contain no exact paths/request/response or evaluator credential-delivery contract; blocked pending those contracts |
+| Evaluator endpoints | `backend/app/eval_router.py` implements the environment-gated `/api/eval/conversations` contracts with isolated per-session TMS credentials; live TMS writes remain disabled and tested with mocks |
 | Production/deployment targets | Not production-verified; no RTO, rescue, reattempt success, business latency or cost claims |
 | Webhook/live messaging | Auth/event schema undocumented; live messaging provider unavailable; local simulated channel only |
 
@@ -73,7 +79,7 @@ Evidence key:
 
 Command: `.venv\Scripts\python.exe -m pytest -q`
 
-Result: **130 passed in 4.66s**. Targeted operations/store suite: **17 passed**. Includes persistent multi-turn confirmation, gated TMS dispatch, uncertain-write escalation, the local simulated customer chat interface, multilingual policy guards, timestamp-derived outreach deadline, dashboard filters/search/pagination and prior TMS/workflow regression.
+Result: **289 passed, 10 subtests passed**. Includes evaluator endpoints, persistent multi-turn confirmation, gated TMS dispatch, uncertain-write escalation, the local simulated customer chat interface, multilingual policy guards, timestamp-derived outreach deadline, brand live wiring, rescue-cost metrics, dashboard filters/search/pagination and prior TMS/workflow regression.
 
 Dataset quality, aggregate outcomes and model-version boundaries are documented in `EVALUATION.md`. Raw sources and runtime SQLite files remain ignored.
 
@@ -92,13 +98,13 @@ Continue source-backed original requirements and end-to-end testing. The 300-rec
 - Next mandatory batch: evaluator contracts and end-to-end submission flow; then dashboard and deployment.
 
 ## Submission frontend and engineering batch
-- React/Vite/Tailwind/Recharts/Lucide dashboard at /ui/; legacy dashboard preserved at /. Production build verified locally. Checkpoints 064–076, 095, 099–100, 104: implemented locally as applicable; actual browser walkthrough, hosted deployment, external CI run, and exact evaluator contracts remain pending.
+- React/Vite/Tailwind/Recharts/Lucide dashboard at /ui/; legacy dashboard preserved at /. Production build verified locally. Checkpoints 064–076, 095, 099–100, 104: implemented locally as applicable; actual browser walkthrough, hosted deployment and external CI run remain pending. Environment-gated evaluator endpoints are implemented in `eval_router.py`.
 - Full regression: 238 passed.
 - GitHub Actions and Docker configurations added; no remote push or paid service. Docker image and public deployment have not been verified. See docs/SUBMISSION_RUN.md.
 
 ## Operations metrics and shipment timeline batch
 - Checkpoints 067, 070–073, 074–076: sanitized, operator-authenticated read-only TMS shipment timeline; deduplicated local simulated outreach/resolution metrics; contact deadline metrics; median resolution time; post-verified-intervention delivery count and conservative rate with evidence coverage.
-- Explicit delivered status and timezone-aware delivery event after verified recovery action required. No live rescue, real WhatsApp contact, or causation claimed. Exact evaluator contracts remain blocked.
+- Explicit delivered status and timezone-aware delivery event after verified recovery action required. No live rescue, real WhatsApp contact, or causation claimed. Environment-gated evaluator endpoints are implemented; live channel/TMS-write outcomes remain governed by mocks and write gates.
 - Full regression: 244 passed.
 - Next: React/Vite/Tailwind dashboard and submission deployment path.
 
