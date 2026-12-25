@@ -102,3 +102,9 @@ Baseline `abbf3ba`: 83/133 locally evidenced; 29 partial; 12 external dependenci
 ## Read-only browser verification
 - Baseline: `c2d18ce`. Chromium verified authenticated React queue, SLA metrics, two-page navigation, case search, conversation detail, timeline and audit panels.
 - Checkpoints 064–067, 074–076, 099: additional read-only browser evidence. No browser customer replies, takeover, live TMS writes or shipment outcome verification.
+
+## Synthetic customer-to-TMS journeys
+- Baseline: `988e496`. Three cross-layer tests passed: customer-confirmed prepaid conversion with typed read-back, STOP dispatch with persistent suppression, and lost-response retries with a stable idempotency key, read-back and escalation.
+- Full regression: 251 passed. Covers local evidence for M3/M4/M6, especially checkpoint range 53–63. No live TMS writes, WhatsApp messages, external evaluator verification or real delivery outcome claims.
+- Test-only fake TMS HTTP transport, temporary SQLite workflow and idempotency databases, with remote socket connections blocked during the journeys.
+- Authoritative checkpoint status counts remain unchanged pending ID-by-ID reconciliation.
