@@ -65,3 +65,7 @@ git diff --check
 - Targeted tests: 21 passed.
 - Full regression: 226 passed.
 - Next: mandatory TMS action verification.
+
+## Scheduler lifecycle batch
+- APScheduler drives existing persistent queue; message/retry claim fencing tested.
+- Targeted and full regression passed. Automatic follow-up policy, escalation fencing, SLA persistence and TMS read-back remain pending.

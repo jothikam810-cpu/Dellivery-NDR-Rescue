@@ -459,7 +459,7 @@ class WorkflowStore:
     def finish_job(self, key: str) -> ScheduledJob:
         return self._update_job(key, "state = 'completed', lease_until = NULL, last_error_type = NULL", ())
 
-    def retry_job(self, key: str, error: BaseException, *, max_attempts: int = 5) -> ScheduledJob:
+    def retry_job(self, key: str, error: BaseException, *, max_attempts: int = 5, claim_attempt: int | None = None) -> ScheduledJob:
         if max_attempts < 1:
             raise ValueError("max_attempts must be positive")
         with closing(self._connect()) as db:
@@ -469,7 +469,7 @@ class WorkflowStore:
             ).fetchone()
             if row is None:
                 raise KeyError(key)
-            if row["state"] != "running":
+            if row["state"] != "running" or (claim_attempt is not None and row["attempts"] != claim_attempt):
                 db.commit()
                 return self._to_job(row)
             attempts = row["attempts"]
@@ -501,7 +501,7 @@ class WorkflowStore:
             ).fetchone()
             db.commit()
             return self._to_job(updated)
-    def commit_job_message(self, key: str, body: str, language: str | None = None) -> bool:
+    def commit_job_message(self, key: str, body: str, language: str | None = None, *, claim_attempt: int | None = None) -> bool:
         """Atomically persist a simulated send and complete its scheduled job."""
         now = self._now()
         with closing(self._connect()) as db:
@@ -510,6 +510,9 @@ class WorkflowStore:
             if job is None:
                 db.rollback()
                 raise KeyError(key)
+            if claim_attempt is not None and job["attempts"] != claim_attempt:
+                db.commit()
+                return False
             if job["state"] == "completed":
                 db.commit()
                 return False
