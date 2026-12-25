@@ -93,3 +93,7 @@ Baseline `abbf3ba`: 83/133 locally evidenced; 29 partial; 12 external dependenci
 ## Source dataset SLA repair
 - Import now persists the attempt timestamp plus 30-minute outreach deadline. Read-only preview and transactional backfill repair missing deadlines, match AWB, preserve existing conflicting deadlines, and leave jobs/messages untouched.
 - Full regression: 248 passed. No live TMS writes.
+
+## Read-only browser verification
+- Baseline: `c2d18ce`. Chromium verified authenticated React queue, SLA metrics, two-page navigation, case search, conversation detail, timeline and audit panels.
+- Checkpoints 064–067, 074–076, 099: additional read-only browser evidence. No browser customer replies, takeover, live TMS writes or shipment outcome verification.
