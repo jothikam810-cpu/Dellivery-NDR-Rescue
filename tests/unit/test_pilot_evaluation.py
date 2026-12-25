@@ -84,6 +84,25 @@ def test_gold_action_evaluation_reports_only_supported_labeled_subset(tmp_path):
     assert result["policy_compliance"] == 1.0
 
 
+def test_evaluate_conversations_can_report_cost_per_rescue(tmp_path):
+    path = tmp_path / "conversations.jsonl"
+    write_jsonl(path, [
+        {"conversation_id": "c-1", "language": "en", "customer_turns": ["STOP"],
+         "gold": {"action": "opt_out"}},
+    ])
+
+    result = evaluate_conversations(
+        path,
+        rescued_count=2,
+        messaging_cost=10,
+        agent_cost=20,
+        reattempt_cost=5,
+        rto_cost_saved=75,
+    )
+
+    assert result["business_cost_per_rescue_inr"] == -20.0
+
+
 def test_conversation_split_is_stable_disjoint_and_stratified(tmp_path):
     path = tmp_path / "split.jsonl"
     rows = []

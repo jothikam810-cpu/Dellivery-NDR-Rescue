@@ -213,7 +213,9 @@ def conversation_partition(
 
 
 def evaluate_conversations(
-    path: Path, *, use_agent: bool = False, split: str = "all", seed: str = "pilot-v1"
+    path: Path, *, use_agent: bool = False, split: str = "all", seed: str = "pilot-v1",
+    rescued_count: int | None = None, messaging_cost: float = 0.0, agent_cost: float = 0.0,
+    reattempt_cost: float = 0.0, rto_cost_saved: float = 0.0,
 ) -> dict[str, Any]:
     """Evaluate mapped gold outcomes and policy safeguards; return aggregates only."""
     agent = NdrAgent() if use_agent else None
@@ -260,6 +262,16 @@ def evaluate_conversations(
             policy_total += 1
             forbidden = ("refund", "discount", "free delivery", "waive the fee")
             policy_pass += int(not any(term in response.casefold() for term in forbidden))
+    cost_per_rescue = None
+    if rescued_count is not None:
+        from backend.app.economics import estimated_cost_per_rescue
+        cost_per_rescue = estimated_cost_per_rescue(
+            rescued_count=rescued_count,
+            messaging_cost=messaging_cost,
+            agent_cost=agent_cost,
+            reattempt_cost=reattempt_cost,
+            rto_cost_saved=rto_cost_saved,
+        )
     return {
         "conversations": total,
         "split": split,
@@ -278,7 +290,7 @@ def evaluate_conversations(
         "provider_counts": dict(sorted(provider_counts.items())),
         "inference_mode": "local_agent" if use_agent else "rules_baseline",
         "estimated_external_inference_cost_inr": 0.0,
-        "business_cost_per_rescue_inr": None,
+        "business_cost_per_rescue_inr": cost_per_rescue,
     }
 
 
@@ -292,6 +304,11 @@ def main() -> None:
     parser.add_argument("--agent", action="store_true", help="Use configured local Ollama provider")
     parser.add_argument("--split", choices=("all", "development", "heldout"), default="all")
     parser.add_argument("--split-seed", default="pilot-v1")
+    parser.add_argument("--rescued-count", type=int)
+    parser.add_argument("--messaging-cost", type=float, default=0.0)
+    parser.add_argument("--agent-cost", type=float, default=0.0)
+    parser.add_argument("--reattempt-cost", type=float, default=0.0)
+    parser.add_argument("--rto-cost-saved", type=float, default=0.0)
     args = parser.parse_args()
     if args.command == "validate":
         report = {"ndr": validate_dataset(args.ndr, "ndr"),
@@ -304,8 +321,17 @@ def main() -> None:
         report = import_ndr_dataset(args.ndr, WorkflowStore(args.database),
                                     IdempotencyJournal(args.database.with_suffix(".journal.sqlite3")))
     else:
-        report = evaluate_conversations(args.conversations, use_agent=args.agent,
-                                        split=args.split, seed=args.split_seed)
+        report = evaluate_conversations(
+            args.conversations,
+            use_agent=args.agent,
+            split=args.split,
+            seed=args.split_seed,
+            rescued_count=args.rescued_count,
+            messaging_cost=args.messaging_cost,
+            agent_cost=args.agent_cost,
+            reattempt_cost=args.reattempt_cost,
+            rto_cost_saved=args.rto_cost_saved,
+        )
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 

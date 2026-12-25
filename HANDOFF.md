@@ -1,5 +1,11 @@
 # Continuous handoff
 
+## Block 3 start - 2026-12-25
+- Implementing stretch goals G2 per-brand configuration and G1 cost-per-rescue helper.
+- Existing evaluator contracts and restricted files remain unchanged.
+- Completed: safe per-brand defaults/overrides and pure cost-per-rescue helper wired into optional pilot reporting.
+- Targeted stretch-goal/pilot suite: 17 passed. Full regression: 287 passed, 10 subtests passed.
+
 ## Block 1 start - 2026-12-25
 - Implementing official evaluator endpoints from the current request contract, gated behind `EVAL_ENDPOINTS_ENABLED` (default false).
 - Baseline requested: commit `4bb42f5` (251 passed, 10 subtests). Repository status includes pre-existing untracked source brief/documentation files; preserve them.

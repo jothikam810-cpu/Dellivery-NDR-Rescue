@@ -1,5 +1,10 @@
 # Original checkpoint tracker status
 
+## Block 3 stretch goals - 2026-12-25
+- G2: safe per-brand configuration added with neutral single-brand defaults and validated overrides.
+- G1: pure estimated cost-per-rescue helper added and optionally wired to pilot reporting.
+- Targeted suite: 17 passed. Full suite: 287 passed, 10 subtests passed.
+
 ## Block 1 evaluator batch - 2026-12-25
 - Added environment-gated evaluator conversation/message endpoints and isolated per-session TMS credentials.
 - Added persistent idempotency/lost-response read-only reconciliation to isolated TMS writes.
