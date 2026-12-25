@@ -74,3 +74,8 @@ Continue source-backed original requirements and end-to-end testing. The 300-rec
 - Accepted but unverified writes escalate; a verified action is not proof of delivery. In-flight/crash-ambiguous claims remain blocked for operator investigation. No live TMS writes performed. Historical checkpoint totals require reconciliation.
 - Full regression: 237 passed.
 - Next mandatory batch: evaluator contracts and end-to-end submission flow; then dashboard and deployment.
+
+## Submission frontend and engineering batch
+- React/Vite/Tailwind/Recharts/Lucide dashboard at /ui/; legacy dashboard preserved at /. Production build verified locally. Checkpoints 064–076, 095, 099–100, 104: implemented locally as applicable; actual browser walkthrough, hosted deployment, external CI run, and exact evaluator contracts remain pending.
+- Full regression: 238 passed.
+- GitHub Actions and Docker configurations added; no remote push or paid service. Docker image and public deployment have not been verified. See docs/SUBMISSION_RUN.md.

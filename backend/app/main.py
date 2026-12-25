@@ -58,6 +58,18 @@ async def lifespan(application: FastAPI):
 
 app = FastAPI(title="Dellivery NDR Rescue", version="0.1.0", lifespan=lifespan)
 
+# Retain the original dashboard at / as a known-good fallback.
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse
+_react_dist = Path(__file__).resolve().parents[2] / "frontend" / "react" / "dist"
+if (_react_dist / "index.html").is_file():
+    app.mount("/ui", StaticFiles(directory=_react_dist, html=True), name="react_dashboard")
+else:
+    @app.get("/ui/", include_in_schema=False)
+    def react_dashboard_fallback():
+        return RedirectResponse("/")
+
+
 
 class ScheduleActionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")

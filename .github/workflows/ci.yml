@@ -1,0 +1,25 @@
+name: NDR Rescue CI
+on:
+  push:
+  pull_request:
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest -q
+        env:
+          TMS_BASE_URL: https://tms.invalid
+          TMS_API_KEY: test-placeholder-key
+          OPS_API_TOKEN: test-placeholder-ops-token
+          TMS_WRITES_ENABLED: 'false'
+          WORKFLOW_SCHEDULER_ENABLED: 'false'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix frontend/react --no-audit --no-fund
+      - run: npm run build --prefix frontend/react
