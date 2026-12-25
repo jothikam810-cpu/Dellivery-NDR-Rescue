@@ -6,6 +6,11 @@
 - Targeted evaluator tests: 8 passed. Full suite: 259 passed, 10 subtests passed.
 - No live TMS writes, `.env`, `data/raw/`, or `*.sqlite3` repository files were used or modified.
 
+## Block 2 address and cross-layer journey batch - 2026-12-25
+- `AddressRequest.line1` now requires a recognizable house/flat number; parameter collection provides clear follow-up.
+- Synthetic cross-layer journeys cover multilingual evaluator turns and key rescue actions with mocked isolated TMS clients.
+- Targeted suite: 45 passed. Full suite: 275 passed, 10 subtests passed.
+
 **Authoritative tracker received and reconciled:** all original IDs and descriptions are saved in `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md` (133 numbered checkpoints). Each ID has an evidence-backed status below. Mocked, locally tested, sandbox-verified and externally verified evidence remain distinct.
 
 | Measure | Evidence-based status |

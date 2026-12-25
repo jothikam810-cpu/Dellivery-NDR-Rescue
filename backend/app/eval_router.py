@@ -165,6 +165,20 @@ def send_eval_message(conversation_id: str, request: EvalMessageRequest):
         }.get(session.language, "Thanks. Your request has been recorded.")
         return {"messages": [{"text": confirmed}]}
 
+    if session.pending_action in {"schedule_reattempt", "correct_address"}:
+        session.pending_payload = collect(
+            session.pending_action,
+            request.text,
+            session.pending_payload,
+        )
+        try:
+            session.pending_payload = validate(session.pending_action, session.pending_payload)
+        except ValueError:
+            reply = prompt(session.pending_action, session.pending_payload, session.language)
+            return {"messages": [{"text": reply}]}
+        reply = prompt(session.pending_action, session.pending_payload, session.language)
+        return {"messages": [{"text": reply}]}
+
     result = NdrAgent().interpret(request.text)
     action = result.action.value
     if action in {"schedule_reattempt", "correct_address", "convert_prepaid", "rto"}:

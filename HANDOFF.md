@@ -7,6 +7,12 @@
 - Completed: isolated evaluator TMS client/session routing, persistent write fencing/lost-response reconciliation, and fake-HTTP endpoint tests.
 - Targeted evaluator suite: 8 passed. Full regression: 259 passed, 10 subtests passed.
 
+## Block 2 - 2026-12-25
+- Added house/flat number validation to address requests and clear parameter follow-up.
+- Added synthetic cross-layer evaluator journeys for English, Hinglish, Hindi, Tamil, address correction, reschedule, prepaid, RTO and STOP.
+- Targeted address/evaluator/E2E suite: 45 passed. Full regression: 275 passed, 10 subtests passed.
+- No live TMS writes or restricted files were used or modified.
+
 ## Current position
 
 - Milestone: M3/M4 conversation-to-action integration, with M5 dashboard work in place. The original tracker is saved at `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md` and all 133 IDs have evidence-backed statuses in `PROGRESS.md`: 71 locally/sandbox verified (53.38%), 11 fully complete, 39 partial, 12 externally blocked, 11 not started. The 91/133 target is not met.

@@ -58,6 +58,16 @@ def prompt(action, data, language):
         if action == "correct_address":
             missing = [key for key in ("line1", "landmark", "city") if not str(data.get(key, "")).strip()]
             if not re.fullmatch(r"[1-9][0-9]{5}", str(data.get("pincode", ""))): missing.append("pincode")
+            line1 = str(data.get("line1", "")).strip()
+            house_indicator = re.compile(
+                r"\b(?:flat|apt|apartment|house|home|door|plot)\b"
+                r"|(?:^|\s)[#]?\d+[a-z]?(?:[/\-]\d+[a-z]?)?(?:\s|,|$)"
+                r"|(?:^|\s)[A-Za-z][/-]\d+(?:[/\-][A-Za-z0-9]+)?(?:\s|,|$)"
+                r"|(?:मकान|घर|फ्लैट|नम्बर|नंबर)\s*(?:नं\.?|नं|#)?\s*\d+"
+                r"|(?:வீடு|பிளாட்|எண்)\s*(?:எண்)?\s*\d+", re.I
+            )
+            if line1 and not house_indicator.search(line1):
+                missing.append("house/flat number")
             fields = ", ".join(missing) or "line1, landmark, city, pincode"
             prefix = {"hi": "कृपया सही जानकारी दें: ", "ta": "சரியான விவரங்களை வழங்கவும்: ", "hinglish": "Sahi details batayein: "}.get(language, "Please provide or correct: ")
             return prefix + fields + " (field: value; PIN: 6 digits)."

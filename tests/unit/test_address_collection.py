@@ -27,3 +27,14 @@ def test_no_invented_address():
     result = collect("correct_address", "Please change my address")
     assert result == {}
     with pytest.raises(ValueError): validate("correct_address", result)
+
+
+def test_missing_house_number_has_clear_follow_up():
+    data = {
+        "line1": "MG Road",
+        "landmark": "Near park",
+        "city": "Pune",
+        "pincode": "411001",
+    }
+    reply = prompt("correct_address", data, "en")
+    assert "house/flat number" in reply

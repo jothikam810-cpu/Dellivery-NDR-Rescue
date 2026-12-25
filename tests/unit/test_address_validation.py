@@ -36,3 +36,31 @@ def test_invalid_indian_pincode_format(pincode):
             city="Example City",
             pincode=pincode,
         )
+
+
+@pytest.mark.parametrize(
+    "line1",
+    ["Main Street", "Example Road", "Near the temple", "मेन रोड", "மெயின் ரோடு"],
+)
+def test_address_requires_house_or_flat_number(line1):
+    with pytest.raises(ValidationError, match="House/flat number is required"):
+        AddressRequest(
+            line1=line1,
+            landmark="Near park",
+            city="Example City",
+            pincode="560001",
+        )
+
+
+@pytest.mark.parametrize(
+    "line1",
+    ["1 Main Street", "Flat 12, Example Street", "A-12 Example Road", "House 7"],
+)
+def test_address_accepts_house_or_flat_number(line1):
+    request = AddressRequest(
+        line1=line1,
+        landmark="Near park",
+        city="Example City",
+        pincode="560001",
+    )
+    assert request.line1 == line1

@@ -46,6 +46,23 @@ class AddressRequest(StrictRequest):
     city: str = Field(min_length=1)
     pincode: str = Field(pattern=r"^[1-9][0-9]{5}$")
 
+    @field_validator("line1")
+    @classmethod
+    def line1_must_include_house_or_flat_number(cls, value: str) -> str:
+        import re
+
+        indicators = (
+            r"\b(?:flat|apt|apartment|house|home|h\s*[.#]?\s*no|door|plot)\b"
+            r"|(?:^|\s)[#]?\d+[a-z]?(?:[/\-]\d+[a-z]?)?(?:\s|,|$)"
+            r"|(?:^|\s)[A-Za-z][/-]\d+(?:[/\-][A-Za-z0-9]+)?(?:\s|,|$)"
+            r"|(?:\b(?:no|number)\b\s*\.?\s*\d+)"
+            r"|(?:मकान|घर|फ्लैट|नम्बर|नंबर)\s*(?:नं\.?|नं|#)?\s*\d+"
+            r"|(?:வீடு|பிளாட்|எண்)\s*(?:எண்)?\s*\d+"
+        )
+        if not re.search(indicators, value, flags=re.I):
+            raise ValueError("House/flat number is required in line1")
+        return value
+
 
 class PaymentModeRequest(StrictRequest):
     mode: Literal["prepaid"] = "prepaid"
