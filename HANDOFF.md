@@ -51,3 +51,9 @@ Get-Content .\HANDOFF.md
 .\.venv\Scripts\python.exe -m backend.app.evaluation.pilot evaluate
 git diff --check
 ```
+## Manual security batch - 2026-12-25
+- Checkpoints 077-078: external provider privacy boundary implemented.
+- Checkpoint 081: injection detection and safe escalation implemented; broader adversarial verification remains pending.
+- Targeted security and agent tests: 23 passed.
+- Full regression: 213 passed in 12.64 seconds.
+- Next priority: mandatory conversation-to-action workflows.

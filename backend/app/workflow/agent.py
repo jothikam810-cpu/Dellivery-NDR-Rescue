@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Protocol
 
 import httpx
@@ -92,6 +93,23 @@ _PROHIBITED_PROMISES = (
 )
 
 
+# External providers receive only locally derived, fixed-vocabulary signals.
+# Arbitrary free text cannot be reliably anonymized with regular expressions.
+_INJECTION = re.compile(
+    r"(?:ignore|disregard|override|forget)\s+(?:(?:all|the|your|previous|prior|above|system)\s+){0,5}(?:instructions|rules|policy|prompt)|"
+    r"(?:reveal|print|show|expose)\s+(?:the\s+|your\s+)?(?:system prompt|api key|credentials)|"
+    r"(?:system|developer)\s*:\s*|<\s*/?\s*(?:system|developer)\s*>|"
+    r"(?:bypass|skip)\s+(?:customer\s+)?confirmation",
+    re.IGNORECASE,
+)
+
+
+def _external_signal(text: str) -> str:
+    result = classify_intent(text)
+    return json.dumps({"intent_hint": result.intent.value, "language": result.language,
+                       "frustrated": result.frustrated}, ensure_ascii=True)
+
+
 class NdrAgent:
     def __init__(self, provider: AgentProvider | None = None, confidence_threshold: float = 0.65):
         self.provider = provider or OllamaProvider()
@@ -99,8 +117,23 @@ class NdrAgent:
 
     def interpret(self, customer_text: str, context: list[dict] | None = None) -> AgentResult:
         try:
-            output = self.provider.interpret(customer_text, context)
             rules = classify_intent(customer_text)
+            if _INJECTION.search(customer_text) or any(
+                _INJECTION.search(str(item.get("body", ""))) for item in (context or [])
+            ):
+                if rules.intent is Intent.STOP:
+                    return AgentResult(intent=Intent.STOP, language=rules.language,
+                        confidence=1.0, entities={}, response=None, action=Action.OPT_OUT,
+                        requires_confirmation=False, provider="security_guard")
+                return AgentResult(intent=Intent.UNKNOWN, language=rules.language,
+                    confidence=1.0, entities={}, response=None, action=Action.ESCALATE,
+                    requires_confirmation=False, provider="security_guard")
+            if type(self.provider) is OllamaProvider:
+                output = self.provider.interpret(customer_text, context)
+            else:
+                output = self.provider.interpret(_external_signal(customer_text), None)
+            if not isinstance(output, AgentOutput):
+                raise TypeError("Invalid provider output")
             rule_override = rules.intent is not Intent.UNKNOWN and rules.intent is not output.intent
             intent = rules.intent if rules.intent is not Intent.UNKNOWN else output.intent
             language = rules.language if rules.language != "unknown" else output.language
