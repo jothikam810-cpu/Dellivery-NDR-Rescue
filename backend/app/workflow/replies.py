@@ -67,11 +67,14 @@ def draft_reply(result: IntentResult) -> ReplyDraft:
         return ReplyDraft(None, False, True)
     language = result.language if result.language in _TEMPLATES else "en"
     intent = Intent.HUMAN if result.frustrated else result.intent
+    if intent is Intent.CUSTOMER_UNAVAILABLE:
+        intent = Intent.RESCHEDULE
     template = _TEMPLATES[language].get(intent, _TEMPLATES[language][Intent.UNKNOWN])
     requires_confirmation = result.intent in {
         Intent.REFUSAL,
         Intent.ADDRESS_CORRECTION,
         Intent.RESCHEDULE,
+        Intent.CUSTOMER_UNAVAILABLE,
         Intent.PREPAID,
     }
     return ReplyDraft(template, requires_confirmation, False)

@@ -57,3 +57,11 @@ git diff --check
 - Targeted security and agent tests: 23 passed.
 - Full regression: 213 passed in 12.64 seconds.
 - Next priority: mandatory conversation-to-action workflows.
+## Mandatory conversation batch - 2026-12-25
+- Corrected multilingual intent expressions.
+- Extended mandatory NDR scenario handling.
+- Improved pending-action switching.
+- Corrected abuse handling and preserved STOP priority.
+- Targeted tests: 21 passed.
+- Full regression: 226 passed.
+- Next: mandatory TMS action verification.

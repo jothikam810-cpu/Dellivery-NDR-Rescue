@@ -52,7 +52,7 @@ class PolicyDecision:
 _STOP = ("stop", "unsubscribe", "do not message", "don't message", "बंद करो", "நிறுத்து")
 _REFUSAL = (
     "did not order", "didn't order", "never ordered", "cancel the order",
-    "refuse delivery", "return it", "rto", "order இல்லை", "வேண்டாம்",
+    "refuse delivery", "i refuse the parcel", "i do not want this parcel", "return it", "rto", "order இல்லை", "வேண்டாம்",
 )
 _ADDRESS = ("wrong address", "address change", "change address", "new address", "முகவரி", "पता बदल")
 _RESCHEDULE = ("tomorrow", "deliver later", "come later", "reschedule", "another day", "kal", "நாளை", "कल")
@@ -102,7 +102,7 @@ _RESCHEDULE += (
 )
 
 _PREPAID += (
-    "no cash", "don't have cash",
+    "no cash", "don't have cash", "cannot pay cash", "cash unavailable",
     "do not have cash", "cash not available",
     "cash nahi hai", "cash nahin hai",
     "नकद नहीं है", "पैसे नहीं हैं",
@@ -119,7 +119,8 @@ _HUMAN += (
 _CUSTOMER_UNAVAILABLE = (
     "customer unreachable", "customer unavailable",
     "नहीं मिला", "नहीं मिल सका",
-    "மதியியிடльного聯繫 மாதிரி", "க purchaser not available",
+    "வாடிக்கையாளர் கிடைக்கவில்லை", "தொடர்பு கொள்ள முடியவில்லை",
+    "customer not reachable", "customer not available", "phone unreachable",
     "not at reach", "out of reach",
 )
 
@@ -150,8 +151,11 @@ def classify_intent(text: str) -> IntentResult:
         return IntentResult(Intent.UNKNOWN, "unknown", 0.0, False)
     language = detect_language(text)
     frustrated = _contains_any(text, _FRUSTRATED)
+    if _contains_any(text, _STOP):
+        return IntentResult(Intent.STOP, language, 1.0, frustrated)
+    if is_abusive_message(text):
+        return IntentResult(Intent.ABUSIVE, language, 0.95, frustrated)
     for intent, phrases in (
-        (Intent.STOP, _STOP),
         (Intent.HUMAN, _HUMAN),
         (Intent.REFUSAL, _REFUSAL),
         (Intent.ADDRESS_CORRECTION, _ADDRESS),
@@ -161,8 +165,6 @@ def classify_intent(text: str) -> IntentResult:
     ):
         if _contains_any(text, phrases):
             return IntentResult(intent, language, 0.9, frustrated)
-    if is_abusive_message(text):
-        return IntentResult(Intent.ABUSIVE, language, 0.95, frustrated)
     return IntentResult(Intent.UNKNOWN, language, 0.0, frustrated)
 
 
@@ -183,7 +185,7 @@ def decide_action(
         return PolicyDecision(Action.OPT_OUT, False, "Customer requested opt-out")
     if opted_out:
         return PolicyDecision(Action.NO_ACTION, False, "Opt-out suppresses automated action")
-    if abusive:
+    if abusive or result.intent is Intent.ABUSIVE:
         return PolicyDecision(Action.CLOSE_POLITELY, False, "Explicit abuse; send one polite closing and end automation")
     if human_takeover or result.frustrated or result.intent is Intent.HUMAN:
         return PolicyDecision(Action.ESCALATE, False, "Human review required")

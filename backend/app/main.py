@@ -355,7 +355,12 @@ def simulate_customer_turn(
         }
     if case.pending_action and not case.action_confirmed and is_customer_cancellation(turn.text):
         case = store.cancel_pending_action(ndr_id)
-    if case.pending_action in PARAMETER_ACTIONS and not case.action_confirmed and classified.intent in {Intent.UNKNOWN, Intent.RESCHEDULE, Intent.ADDRESS_CORRECTION}:
+    # Explicitly changing the requested action invalidates the old unconfirmed proposal.
+    from backend.app.workflow.intent import decide_action
+    requested = decide_action(classified).action
+    if case.pending_action and not case.action_confirmed and requested not in {Action.NO_ACTION, Action(case.pending_action)}:
+        case = store.cancel_pending_action(ndr_id)
+    if case.pending_action in PARAMETER_ACTIONS and not case.action_confirmed and requested in {Action.NO_ACTION, Action(case.pending_action)}:
         payload = collect(case.pending_action, turn.text, store.get_proposal(case.pending_action_id))
         store.save_proposal(ndr_id, case.pending_action_id, payload)
         reply = prompt(case.pending_action, payload, language)
