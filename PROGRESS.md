@@ -89,3 +89,7 @@ Continue source-backed original requirements and end-to-end testing. The 300-rec
 ## Latest submission reconciliation
 
 Baseline `abbf3ba`: 83/133 locally evidenced; 29 partial; 12 external dependencies; 9 not verified/not started. See reports/submission-progress.md. Dataset membership 2000/2000; 300 labelled conversations; current rules accuracy 62.64%. This supersedes historical counts and is not production verification.
+
+## Source dataset SLA repair
+- Import now persists the attempt timestamp plus 30-minute outreach deadline. Read-only preview and transactional backfill repair missing deadlines, match AWB, preserve existing conflicting deadlines, and leave jobs/messages untouched.
+- Full regression: 248 passed. No live TMS writes.

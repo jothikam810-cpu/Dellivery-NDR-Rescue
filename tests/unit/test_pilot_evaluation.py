@@ -51,6 +51,7 @@ def test_local_ndr_import_persists_cases_once_without_customer_fields(tmp_path):
     case = store.get_case("event-1")
     assert case and case.language == "ta"
     assert case.brand == "Plum" and case.reason_code == "ADDRESS_ISSUE"
+    assert case.outreach_deadline_at == "2026-12-24T05:00:00+00:00"
     jobs = store.list_jobs("event-1")
     assert len(jobs) == 1
     due = datetime.fromisoformat(jobs[0].due_at)

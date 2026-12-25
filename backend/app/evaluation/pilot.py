@@ -144,6 +144,7 @@ def import_ndr_dataset(path: Path, store: WorkflowStore, journal: IdempotencyJou
     quality = validate_dataset(path, "ndr")
     if quality["invalid_json_or_non_object"] or quality["duplicate_ids"] or quality["bad_schema_fields"]:
         raise ValueError("NDR dataset failed local schema/uniqueness validation")
+    from backend.app.evaluation.sla_backfill import source_deadline
     imported = duplicates = invalid = 0
     for _, record in _records(path):
         if record is None or not isinstance(record.get("ndr_id"), str) or not isinstance(record.get("awb"), str):
@@ -161,10 +162,12 @@ def import_ndr_dataset(path: Path, store: WorkflowStore, journal: IdempotencyJou
             duplicates += 1
             continue
         try:
+            deadline = source_deadline(record.get("attempted_at"))
             store.ingest_case(
                 record["ndr_id"], record["awb"], sanitized["language"],
                 brand=sanitized["brand"], reason_code=sanitized["reason_code"],
                 outreach_due_at=None,
+                outreach_deadline_at=datetime.fromisoformat(deadline) if deadline else None,
             )
             journal.mark_succeeded(reservation.key, reservation.fingerprint)
             imported += 1
