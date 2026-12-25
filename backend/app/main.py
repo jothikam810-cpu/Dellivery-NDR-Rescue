@@ -44,7 +44,9 @@ def get_event_journal() -> IdempotencyJournal:
 async def lifespan(application: FastAPI):
     global _scheduler
     if os.getenv("WORKFLOW_SCHEDULER_ENABLED", "false").lower() == "true":
-        _scheduler = WorkflowScheduler(get_store())
+        _scheduler = WorkflowScheduler(get_store(), auto_followups=True,
+            reminder_minutes=float(os.getenv("WORKFLOW_REMINDER_MINUTES", "30")),
+            escalation_minutes=float(os.getenv("WORKFLOW_ESCALATION_MINUTES", "30")))
         _scheduler.start(float(os.getenv("WORKFLOW_SCHEDULER_POLL_SECONDS", "1")))
     try:
         yield

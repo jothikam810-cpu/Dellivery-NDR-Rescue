@@ -69,3 +69,7 @@ git diff --check
 ## Scheduler lifecycle batch
 - APScheduler drives existing persistent queue; message/retry claim fencing tested.
 - Targeted and full regression passed. Automatic follow-up policy, escalation fencing, SLA persistence and TMS read-back remain pending.
+
+## Scheduler lifecycle batch
+- Automatic follow-up policy, atomic escalation and source-derived SLA deadline added.
+- Targeted and full regression passed. Historical SLA backfill and TMS read-back remain pending.

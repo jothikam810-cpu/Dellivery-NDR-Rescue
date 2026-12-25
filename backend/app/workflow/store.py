@@ -7,7 +7,7 @@ import json
 from uuid import uuid4
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -31,6 +31,7 @@ class Case:
     pending_action: str | None
     pending_action_id: str | None
     action_confirmed: bool
+    outreach_deadline_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +111,8 @@ class WorkflowStore:
                 db.execute("ALTER TABLE ndr_messages ADD COLUMN job_key TEXT")
                 db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_ndr_messages_job ON ndr_messages(job_key)")
             case_columns = {row["name"] for row in db.execute("PRAGMA table_info(ndr_cases)").fetchall()}
+            if "outreach_deadline_at" not in case_columns:
+                db.execute("ALTER TABLE ndr_cases ADD COLUMN outreach_deadline_at TEXT")
             if "brand" not in case_columns:
                 db.execute("ALTER TABLE ndr_cases ADD COLUMN brand TEXT")
             if "reason_code" not in case_columns:
@@ -135,9 +138,12 @@ class WorkflowStore:
         self, ndr_id: str, awb: str, language: str | None = None,
         *, brand: str | None = None, reason_code: str | None = None,
         outreach_due_at: datetime | None = None,
+        outreach_deadline_at: datetime | None = None,
     ) -> tuple[Case, bool]:
         if not ndr_id or not awb:
             raise ValueError("NDR ID and AWB are required")
+        if outreach_deadline_at is not None and outreach_deadline_at.tzinfo is None:
+            raise ValueError("SLA deadline must include a timezone")
         if outreach_due_at is not None and outreach_due_at.tzinfo is None:
             raise ValueError("Outreach deadline must include a timezone")
         now = self._now()
@@ -164,6 +170,8 @@ class WorkflowStore:
                  (outreach_due_at.astimezone(timezone.utc).isoformat()
                   if outreach_due_at else now), now, now),
             )
+            if outreach_deadline_at is not None:
+                db.execute("UPDATE ndr_cases SET outreach_deadline_at=? WHERE ndr_id=?", (outreach_deadline_at.astimezone(timezone.utc).isoformat(), ndr_id))
             self._audit(db, ndr_id, "case_created", now)
             row = db.execute("SELECT * FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
             db.commit()
@@ -456,6 +464,40 @@ class WorkflowStore:
             db.commit()
             return claimed
 
+    def reconcile_followups(self, reminder_minutes: float, escalation_minutes: float) -> None:
+        if reminder_minutes <= 0 or escalation_minutes <= 0:
+            raise ValueError("Follow-up intervals must be positive")
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            for source, target, delay in (("outreach", "reminder", reminder_minutes), ("reminder", "escalate", escalation_minutes)):
+                rows = db.execute("""SELECT j.ndr_id, m.created_at FROM workflow_jobs j
+                    JOIN ndr_messages m ON m.job_key=j.job_key JOIN ndr_cases c ON c.ndr_id=j.ndr_id
+                    WHERE j.kind=? AND j.state='completed' AND c.state='open'
+                    AND c.opted_out=0 AND c.human_takeover=0
+                    AND NOT EXISTS (SELECT 1 FROM ndr_messages i WHERE i.ndr_id=j.ndr_id AND i.direction='inbound')""", (source,)).fetchall()
+                for row in rows:
+                    due = (datetime.fromisoformat(row['created_at']) + timedelta(minutes=delay)).isoformat()
+                    now = self._now()
+                    db.execute("INSERT OR IGNORE INTO workflow_jobs (job_key,ndr_id,kind,due_at,state,created_at,updated_at) VALUES (?,?,?,?,'pending',?,?)", (f"{target}:{row['ndr_id']}",row['ndr_id'],target,due,now,now))
+            db.commit()
+
+    def complete_escalation(self, job: ScheduledJob) -> bool:
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM workflow_jobs WHERE job_key=?", (job.key,)).fetchone()
+            if not row or row['state'] != 'running' or row['attempts'] != job.attempts:
+                return False
+            case = db.execute("SELECT * FROM ndr_cases WHERE ndr_id=?", (job.ndr_id,)).fetchone()
+            inbound = db.execute("SELECT 1 FROM ndr_messages WHERE ndr_id=? AND direction='inbound' LIMIT 1", (job.ndr_id,)).fetchone()
+            if case and case['state']=='open' and not case['opted_out'] and not case['human_takeover'] and not inbound:
+                if not case['reminder_sent']:
+                    return False
+                db.execute("UPDATE ndr_cases SET state='escalated',updated_at=? WHERE ndr_id=?", (self._now(),job.ndr_id))
+                self._audit(db,job.ndr_id,'state_escalated',self._now())
+            db.execute("UPDATE workflow_jobs SET state='completed',lease_until=NULL,updated_at=? WHERE job_key=?", (self._now(),job.key))
+            db.commit()
+            return True
+
     def finish_job(self, key: str) -> ScheduledJob:
         return self._update_job(key, "state = 'completed', lease_until = NULL, last_error_type = NULL", ())
 
@@ -532,7 +574,9 @@ class WorkflowStore:
                 self._audit(db, job["ndr_id"], "scheduled_outbound_suppressed", now)
                 db.commit()
                 return False
-            if job["kind"] == "reminder" and case["reminder_sent"]:
+            if job["kind"] == "reminder" and (case["reminder_sent"] or db.execute(
+                "SELECT 1 FROM ndr_messages WHERE ndr_id=? AND direction='inbound' LIMIT 1", (job['ndr_id'],)
+            ).fetchone()):
                 db.execute(
                     "UPDATE workflow_jobs SET state = 'completed', lease_until = NULL, updated_at = ? "
                     "WHERE job_key = ?",
@@ -632,6 +676,7 @@ class WorkflowStore:
             pending_action=row["pending_action"],
             pending_action_id=row["pending_action_id"],
             action_confirmed=bool(row["action_confirmed"]),
+            outreach_deadline_at=row["outreach_deadline_at"],
         )
 
     @staticmethod

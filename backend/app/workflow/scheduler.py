@@ -27,8 +27,11 @@ class SimulatedMessagingChannel:
 class WorkflowScheduler:
     """Restart-safe, lease-based scheduler; no external messaging is performed."""
 
-    def __init__(self, store: WorkflowStore):
+    def __init__(self, store: WorkflowStore, *, auto_followups: bool = False, reminder_minutes: float = 30, escalation_minutes: float = 30):
         self.store = store
+        self.auto_followups = auto_followups
+        self.reminder_minutes = reminder_minutes
+        self.escalation_minutes = escalation_minutes
         self.channel = SimulatedMessagingChannel(store)
         self._lifecycle_lock = threading.Lock()
         self._runner: BackgroundScheduler | None = None
@@ -51,18 +54,16 @@ class WorkflowScheduler:
         return self.store.schedule_job(f"escalate:{ndr_id}", ndr_id, "escalate", due_at)
 
     def run_once(self, *, now: datetime | None = None, limit: int = 50) -> int:
+        if self.auto_followups:
+            self.store.reconcile_followups(self.reminder_minutes, self.escalation_minutes)
         jobs = self.store.claim_due_jobs(now=now, limit=limit)
         completed = 0
         for job in jobs:
             try:
                 if job.kind == "escalate":
-                    case = self.store.get_case(job.ndr_id)
-                    if case and not case.opted_out and not case.human_takeover and case.state == "open" and not case.reminder_sent:
-                        self.store.retry_job(job.key, RuntimeError("Reminder has not been delivered"), claim_attempt=job.attempts)
+                    if not self.store.complete_escalation(job):
+                        self.store.retry_job(job.key, RuntimeError("Reminder has not been delivered or claim expired"), claim_attempt=job.attempts)
                         continue
-                    if case and not case.opted_out and not case.human_takeover and case.state == "open":
-                        self.store.set_state(job.ndr_id, "escalated")
-                    self.store.finish_job(job.key)
                 else:
                     case = self.store.get_case(job.ndr_id)
                     if case is None:
