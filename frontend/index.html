@@ -19,6 +19,12 @@
     .bubble.outbound { align-self:flex-end; background:#d9fdd3; }
     .bubble-meta { display:block; margin-top:4px; font-size:11px; color:#5b6675; }
     #actionFields { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+    .metric-grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap:12px; }
+    .metric-card { border:1px solid #d8dee7; border-radius:8px; padding:12px; }
+    .metric-card strong { display:block; font-size:1.65rem; margin-bottom:4px; }
+    .table-scroll { overflow-x:auto; }
+    #shipmentTimeline { max-height:260px; overflow:auto; }
+    #shipmentTimeline li { padding:8px 0; border-bottom:1px solid #e4e8ee; }
   </style>
 </head>
 <body>
@@ -40,7 +46,8 @@
     <div id="message" role="status"></div>
   </section>
   <section>
-    <h2>Case metrics</h2><div id="metrics" class="muted">Enter an operator token and refresh.</div>
+    <h2>Case metrics</h2><div id="metrics" class="metric-grid">Enter an operator token and refresh.</div>
+    <p id="metricNotes" class="muted"></p>
   </section>
   <section>
     <h2>Cases</h2>
@@ -55,6 +62,9 @@
     <h2>Customer chat</h2>
     <div class="muted">Local simulated channel. No WhatsApp or live message is sent.</div>
     <div id="conversation" class="chat-log" role="log" aria-live="polite">Select a case to view its history.</div>
+    <div class="row"><h3>Shipment timeline</h3><button id="refreshShipment" class="secondary">Refresh from TMS (read only)</button></div>
+    <p id="shipmentStatus" class="muted">Select a case.</p>
+    <ol id="shipmentTimeline"></ol>
     <details><summary>Operator audit events</summary><pre id="audit" class="muted">No case selected.</pre></details>
     <div class="row"><textarea id="turn" rows="3" cols="70" maxlength="4000" placeholder="Enter a synthetic customer reply for the simulated channel"></textarea><button id="sendTurn">Simulate customer reply</button></div>
     <div class="muted">The response uses local inference when available, otherwise deterministic fallback. Consequential TMS actions are not executed by this simulation.</div>
@@ -87,6 +97,7 @@
         const data = await api(`/api/cases/${encodeURIComponent(id)}`);
         activeCase = data.case;
         renderActionPanel(data.case, data.dispatch_status);
+        renderShipment(data.shipment_observation);
         const log = document.querySelector('#conversation');
         log.replaceChildren();
         for (const item of data.conversation) {
@@ -104,6 +115,57 @@
         document.querySelector('#audit').textContent = JSON.stringify(data.audit, null, 2);
         message.textContent = '';
       } catch (error) { message.textContent = error.message; }
+    }
+    function renderShipment(data) {
+      const status = document.querySelector('#shipmentStatus');
+      const timeline = document.querySelector('#shipmentTimeline');
+      timeline.replaceChildren();
+      if (!data) { status.textContent = 'Not checked yet.'; return; }
+      status.textContent = `Status: ${data.status} · checked ${new Date(data.checked_at).toLocaleString()}`;
+      for (const event of data.timeline) {
+        const item = document.createElement('li');
+        item.textContent = `${new Date(event.at).toLocaleString()} · ${event.event.replaceAll('_',' ')}`;
+        timeline.append(item);
+      }
+      if (!data.timeline.length) status.textContent += ' · No timestamped events supplied.';
+    }
+    async function refreshShipment() {
+      if (!activeNdr) { message.textContent = 'Select a case first.'; return; }
+      try {
+        const data = await api(`/api/cases/${encodeURIComponent(activeNdr)}/refresh-shipment`, {method:'POST'});
+        renderShipment(data);
+        message.textContent = 'Shipment state checked. Refresh metrics to see updated evidence.';
+      } catch (error) { message.textContent = error.message; }
+    }
+    function renderMetrics(metrics) {
+      const grid = document.querySelector('#metrics');
+      grid.replaceChildren();
+      const unknown = 'Not measured';
+      const cards = [
+        ['Shipments', metrics.shipment_count],
+        ['Contacted (simulated)', metrics.contacted_shipments],
+        ['Resolved shipments', metrics.resolved_shipments],
+        ['Resolved cases', metrics.resolved],
+        ['Escalated cases', metrics.escalated],
+        ['Opted out', metrics.opted_out],
+        ['Outreach SLA on time', metrics.outreach_sla_on_time],
+        ['Outreach SLA late', metrics.outreach_sla_late],
+        ['SLA unknown', metrics.outreach_sla_unknown],
+        ['Median resolution', metrics.median_resolution_minutes == null ? unknown : metrics.median_resolution_minutes + ' min'],
+        ['Verified post-action deliveries', metrics.rescued ?? unknown],
+        ['Verified rescue rate (lower bound)', metrics.rescued_percentage == null ? unknown : metrics.rescued_percentage + '%'],
+        ['Delivery evidence coverage', `${metrics.rescue_checked_shipments}/${metrics.rescue_eligible_shipments}`],
+        ['Pending jobs', metrics.pending_jobs],
+        ['Overdue jobs', metrics.overdue_jobs]
+      ];
+      for (const [label, value] of cards) {
+        const card = document.createElement('div');
+        card.className = 'metric-card';
+        const number = document.createElement('strong'); number.textContent = value;
+        const title = document.createElement('span'); title.textContent = label;
+        card.append(number, title); grid.append(card);
+      }
+      document.querySelector('#metricNotes').textContent = metrics.note;
     }
     function renderActionPanel(item, dispatchStatus) {
       const panel = document.querySelector('#tmsActionPanel');
@@ -191,7 +253,7 @@
         const cases = await api(`/api/cases?${params.toString()}`);
         const metrics = await api('/api/metrics');
         const jobs = await api('/api/jobs');
-        document.querySelector('#metrics').textContent = `Cases ${metrics.case_count} · Open ${metrics.open} · Resolved ${metrics.resolved} · Escalated ${metrics.escalated} · Opted out ${metrics.opted_out} · Pending actions ${metrics.pending_jobs} · Overdue ${metrics.overdue_jobs} · Rescued: not measured`;
+        renderMetrics(metrics);
         const body = document.querySelector('#cases'); body.replaceChildren();
         for (const item of cases) {
           const row = document.createElement('tr');
@@ -219,6 +281,7 @@
       } catch (error) { message.textContent = error.message; }
     }
     document.querySelector('#refresh').addEventListener('click', refresh);
+    document.querySelector('#refreshShipment').addEventListener('click', refreshShipment);
     document.querySelector('#prevPage').addEventListener('click', () => { pageOffset = Math.max(0, pageOffset - pageSize); refresh(); });
     document.querySelector('#nextPage').addEventListener('click', () => { if (pageCount === pageSize) { pageOffset += pageSize; refresh(); } });
     for (const id of ['state','search','brand','reason','language']) {

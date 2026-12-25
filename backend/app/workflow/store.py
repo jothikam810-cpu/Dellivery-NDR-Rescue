@@ -111,6 +111,10 @@ class WorkflowStore:
                 created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_dispatch_awb ON action_dispatches(awb, status)")
+            db.execute("""CREATE TABLE IF NOT EXISTS shipment_observations (
+                ndr_id TEXT PRIMARY KEY REFERENCES ndr_cases(ndr_id), status TEXT NOT NULL,
+                delivered_at TEXT, timeline TEXT NOT NULL, checked_at TEXT NOT NULL
+            )""")
             message_columns = {
                 row["name"] for row in db.execute("PRAGMA table_info(ndr_messages)").fetchall()
             }
@@ -350,6 +354,48 @@ class WorkflowStore:
             self._audit(db, ndr_id, f"tms_action_{action}_dispatched", now)
             db.commit()
             return True
+
+    def observe_shipment(self, ndr_id: str, snapshot: dict) -> dict:
+        from backend.app.workflow.operations_metrics import shipment_observation
+        case = self._require_case(ndr_id)
+        observation = shipment_observation(case.awb, snapshot)
+        now = self._now()
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("""INSERT INTO shipment_observations VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(ndr_id) DO UPDATE SET status=excluded.status,
+                delivered_at=excluded.delivered_at, timeline=excluded.timeline, checked_at=excluded.checked_at""",
+                (ndr_id, observation["status"], observation["delivered_at"], json.dumps(observation["timeline"]), now))
+            self._audit(db, ndr_id, "shipment_state_observed", now)
+            db.commit()
+        return {**observation, "checked_at": now}
+
+    def shipment_observation(self, ndr_id: str) -> dict | None:
+        with closing(self._connect()) as db:
+            row = db.execute("SELECT status, delivered_at, timeline, checked_at FROM shipment_observations WHERE ndr_id=?", (ndr_id,)).fetchone()
+            if not row:
+                return None
+            return {**dict(row), "timeline": json.loads(row["timeline"])}
+
+    def operations_metrics(self) -> dict:
+        from backend.app.workflow.operations_metrics import summarize
+        with closing(self._connect()) as db:
+            db.execute("BEGIN")
+            cases = [dict(x) for x in db.execute("SELECT ndr_id, awb, state, opted_out, created_at, outreach_deadline_at FROM ndr_cases")]
+            outreach = [dict(x) for x in db.execute("""SELECT ndr_id, MIN(created_at) AS first_outreach
+                FROM ndr_messages WHERE direction='outbound' AND job_key='outreach:' || ndr_id GROUP BY ndr_id""")]
+            resolutions = [dict(x) for x in db.execute("""SELECT ndr_id, MAX(created_at) AS resolved_at
+                FROM workflow_audit WHERE action='state_resolved' OR
+                action IN ('tms_action_schedule_reattempt_verified','tms_action_correct_address_verified',
+                'tms_action_convert_prepaid_verified','tms_action_rto_verified',
+                'tms_action_schedule_reattempt_succeeded','tms_action_correct_address_succeeded',
+                'tms_action_convert_prepaid_succeeded','tms_action_rto_succeeded')
+                GROUP BY ndr_id""")]
+            dispatches = [dict(x) for x in db.execute("SELECT ndr_id, action, updated_at FROM action_dispatches WHERE status='verified'")]
+            observations = [dict(x) for x in db.execute("SELECT ndr_id, status, delivered_at FROM shipment_observations")]
+            jobs = [dict(x) for x in db.execute("SELECT state, due_at FROM workflow_jobs")]
+            db.commit()
+        return summarize(cases, outreach, resolutions, dispatches, observations, jobs, datetime.now(timezone.utc))
 
     def get_action_dispatch(self, action_id: str) -> dict | None:
         with closing(self._connect()) as db:

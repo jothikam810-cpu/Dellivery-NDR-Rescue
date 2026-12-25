@@ -187,6 +187,7 @@ def get_case(
     return {
         "case": asdict(case),
         "dispatch_status": dispatch["status"] if dispatch else None,
+        "shipment_observation": store.shipment_observation(ndr_id),
         "conversation": store.conversation(ndr_id),
         "audit": store.audit_entries(ndr_id),
     }
@@ -518,20 +519,24 @@ def metrics(
     _: None = Depends(require_operator),
     store: WorkflowStore = Depends(get_store),
 ):
-    cases = store.list_cases()
-    jobs = store.list_jobs()
-    now = datetime.now(timezone.utc).isoformat()
-    return {
-        "case_count": len(cases),
-        "open": sum(case.state == "open" for case in cases),
-        "resolved": sum(case.state == "resolved" for case in cases),
-        "escalated": sum(case.state == "escalated" for case in cases),
-        "opted_out": sum(case.opted_out for case in cases),
-        "pending_jobs": sum(job.state == "pending" for job in jobs),
-        "overdue_jobs": sum(job.state == "pending" and job.due_at <= now for job in jobs),
-        "rescued": None,
-        "note": "Rescued count requires verified delivery outcome data from TMS.",
-    }
+    return store.operations_metrics()
+
+
+@app.post("/api/cases/{ndr_id}/refresh-shipment")
+def refresh_shipment(
+    ndr_id: str,
+    _: None = Depends(require_operator),
+    store: WorkflowStore = Depends(get_store),
+):
+    case = store.get_case(ndr_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    from backend.app.integrations.tms import client as tms
+    try:
+        return store.observe_shipment(ndr_id, tms.get_shipment(case.awb))
+    except Exception:
+        raise HTTPException(status_code=503, detail="Shipment state could not be verified")
+
 
 
 @app.get("/api/jobs")

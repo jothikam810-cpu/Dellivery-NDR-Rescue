@@ -84,3 +84,9 @@ git diff --check
 - React/Vite/Tailwind/Recharts/Lucide dashboard at /ui/; legacy dashboard preserved at /. Production build verified locally. Checkpoints 064–076, 095, 099–100, 104: implemented locally as applicable; actual browser walkthrough, hosted deployment, external CI run, and exact evaluator contracts remain pending.
 - Full regression: 238 passed.
 - GitHub Actions and Docker configurations added; no remote push or paid service. Docker image and public deployment have not been verified. See docs/SUBMISSION_RUN.md.
+
+## Operations metrics and shipment timeline batch
+- Checkpoints 067, 070–073, 074–076: sanitized, operator-authenticated read-only TMS shipment timeline; deduplicated local simulated outreach/resolution metrics; contact deadline metrics; median resolution time; post-verified-intervention delivery count and conservative rate with evidence coverage.
+- Explicit delivered status and timezone-aware delivery event after verified recovery action required. No live rescue, real WhatsApp contact, or causation claimed. Exact evaluator contracts remain blocked.
+- Full regression: 244 passed.
+- Next: React/Vite/Tailwind dashboard and submission deployment path.
