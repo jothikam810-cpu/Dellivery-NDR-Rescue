@@ -85,3 +85,7 @@ Continue source-backed original requirements and end-to-end testing. The 300-rec
 - Explicit delivered status and timezone-aware delivery event after verified recovery action required. No live rescue, real WhatsApp contact, or causation claimed. Exact evaluator contracts remain blocked.
 - Full regression: 244 passed.
 - Next: React/Vite/Tailwind dashboard and submission deployment path.
+
+## Latest submission reconciliation
+
+Baseline `abbf3ba`: 83/133 locally evidenced; 29 partial; 12 external dependencies; 9 not verified/not started. See reports/submission-progress.md. Dataset membership 2000/2000; 300 labelled conversations; current rules accuracy 62.64%. This supersedes historical counts and is not production verification.
