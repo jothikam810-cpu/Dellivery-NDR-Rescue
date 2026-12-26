@@ -1,4 +1,8 @@
 # Dellivery NDR Rescue
+## Live Demo
+- **App:** https://dellivery-ndr-rescue-production-8340453f.up.railway.app/
+- **UI Route:** https://dellivery-ndr-rescue-production-8340453f.up.railway.app/ui/
+- **Operator Token:** `demo-ops-2026`
 
 This repository is an in-progress pilot project. Read [`docs/discovery.md`](docs/discovery.md), the authoritative source documents under `docs/source/`, and [`HANDOFF.md`](HANDOFF.md). The original 133-checkpoint tracker is [`docs/source/ORIGINAL_CHECKPOINT_TRACKER.md`](docs/source/ORIGINAL_CHECKPOINT_TRACKER.md). Raw pilot datasets remain local under ignored `data/raw/`.
 
