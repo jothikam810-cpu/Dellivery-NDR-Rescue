@@ -81,6 +81,36 @@ class OperationsMetricsTests(unittest.TestCase):
         self.assertEqual(metrics["rescued"], 1)
         self.assertEqual(metrics["cost_per_rescued_shipment_inr"], 6.0)
 
+    def test_root_cause_intelligence_groups_and_calculates_shares(self):
+        now = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+        cases = [
+            {"ndr_id":"n1","awb":"a1","state":"escalated","opted_out":False,"human_takeover":True,
+             "language":"en","brand":"Acme","reason_code":"ADDRESS_ISSUE","created_at":"2026-12-24T09:00:00+00:00","outreach_deadline_at":None},
+            {"ndr_id":"n2","awb":"a2","state":"open","opted_out":True,"human_takeover":False,
+             "language":"hi","brand":"Acme","reason_code":"address issue","created_at":"2026-12-24T09:00:00+00:00","outreach_deadline_at":None},
+            {"ndr_id":"n3","awb":"a3","state":"resolved","opted_out":False,"human_takeover":False,
+             "language":"ta","brand":"Other","reason_code":"CUSTOMER_NOT_REACHABLE","created_at":"2026-12-24T09:00:00+00:00","outreach_deadline_at":None},
+        ]
+        metrics = summarize(cases, [], [], [], [], [], now)
+        rows = {row["reason_code"]: row for row in metrics["root_cause_intelligence"]}
+        self.assertEqual(rows["ADDRESS_ISSUE"]["total"], 2)
+        self.assertEqual(rows["ADDRESS_ISSUE"]["share_pct"], 66.67)
+        self.assertEqual(rows["ADDRESS_ISSUE"]["outcomes"]["escalated"], 1)
+        self.assertEqual(rows["ADDRESS_ISSUE"]["outcomes"]["opted_out"], 1)
+        self.assertEqual(rows["ADDRESS_ISSUE"]["outcomes"]["human_takeover"], 1)
+        self.assertIn("house/flat", rows["ADDRESS_ISSUE"]["recommended_action"])
+
+    def test_root_cause_intelligence_empty_dataset(self):
+        metrics = summarize([], [], [], [], [], [], datetime(2026, 12, 24, 12, tzinfo=timezone.utc))
+        self.assertEqual(metrics["root_cause_intelligence"], [])
+
+    def test_root_cause_intelligence_preserves_existing_metric_keys(self):
+        now = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+        metrics = summarize([], [], [], [], [], [], now)
+        for key in ("case_count","shipment_count","open","resolved","escalated","opted_out",
+                    "cost_per_rescued_shipment_inr","pending_jobs","overdue_jobs"):
+            self.assertIn(key, metrics)
+
     def test_accepted_not_verified_cannot_count_as_rescue(self):
         self.store.ingest_case("n", "awb")
         action = self.store.set_pending_action("n", "convert_prepaid")

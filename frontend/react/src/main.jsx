@@ -1,4 +1,4 @@
-import React, {useState, useCallback} from 'react'
+import React, {useState, useEffect, useCallback} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Activity, Truck, RefreshCw, ShieldCheck, Search, MessageCircle, Clock, ChevronRight, ChevronLeft} from 'lucide-react'
 import {ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid} from 'recharts'
@@ -22,7 +22,25 @@ function App() {
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   const [notice,setNotice] = useState('')
+  const [simulatorSeeded,setSimulatorSeeded] = useState(false)
+  const [scenario,setScenario] = useState({volume:0,targetRate:30,outreachCost:5,savedPerRescue:150})
   const limit=50
+  useEffect(()=>{
+    if(!metrics || simulatorSeeded)return
+    setScenario(current=>({
+      ...current,
+      volume: metrics.shipment_count ?? metrics.case_count ?? 0,
+      outreachCost: metrics.cost_per_rescued_shipment_inr != null && metrics.cost_per_rescued_shipment_inr >= 0
+        ? Math.min(metrics.cost_per_rescued_shipment_inr, 100)
+        : current.outreachCost,
+    }))
+    setSimulatorSeeded(true)
+  },[metrics,simulatorSeeded])
+  const rescuedShipments=Math.round((Number(scenario.volume)||0)*(Number(scenario.targetRate)||0)/100)
+  const totalOutreachCost=(Number(scenario.volume)||0)*(Number(scenario.outreachCost)||0)
+  const grossRtoSaved=rescuedShipments*(Number(scenario.savedPerRescue)||0)
+  const netMonthlySavings=grossRtoSaved-totalOutreachCost
+  const projectedCostPerRescue=rescuedShipments>0?(totalOutreachCost-grossRtoSaved)/rescuedShipments:0
   const api=useCallback(async (path,method='GET',payload) => {
     const response=await fetch(path,{method,headers:{Authorization:'Bearer '+token,...(payload!==undefined?{'Content-Type':'application/json'}:{})},...(payload!==undefined?{body:JSON.stringify(payload)}:{})})
     let data; try {data=await response.json()} catch {data={}}
@@ -63,6 +81,25 @@ function App() {
         {error&&<p className="mt-3 text-red-700" role="alert">{error}</p>}{notice&&<p className="mt-3 text-emerald-700" role="status">{notice}</p>}{busy&&<p className="mt-2 text-slate-500" role="status">Working…</p>}
       </section>
       {metrics&&<><div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{kpis.map(([label,value,Icon])=><section key={label} className={panel}><Icon className="text-sky-700 mb-2" size={19}/><p className="text-lg md:text-2xl font-bold">{pretty(value)}</p><p className="text-slate-500 text-xs mt-1">{label}</p></section>)}</div><div className="grid lg:grid-cols-2 gap-4"><section className={panel}><h2 className="font-semibold mb-3">Case status</h2><div className="h-52"><ResponsiveContainer width="100%" height="100%"><BarChart data={chart}><CartesianGrid strokeDasharray="3 3" vertical={false}/><XAxis dataKey="name"/><YAxis allowDecimals={false}/><Tooltip/><Bar dataKey="count" fill="#0369a1" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div></section><section className={panel}><h2 className="font-semibold mb-3">Outreach SLA & evidence</h2><div className="grid grid-cols-2 gap-3">{[['On time',metrics.outreach_sla_on_time],['Late',metrics.outreach_sla_late],['Unknown deadline',metrics.outreach_sla_unknown],['Overdue jobs',metrics.overdue_jobs]].map(([k,v])=><div className="rounded-lg bg-slate-50 p-3" key={k}><p className="font-bold text-xl">{pretty(v)}</p><p className="text-sm text-slate-600">{k}</p></div>)}</div><p className="text-xs text-slate-500 mt-3">{metrics.note}</p></section></div></>}
+      {metrics&&<section className={panel}>
+        <h2 className="font-semibold mb-1">Root-Cause Intelligence</h2>
+        <p className="text-xs text-slate-500 mb-4">Deterministic aggregation from stored cases, not ML or a fabricated prediction.</p>
+        {(metrics.root_cause_intelligence||[]).length?<div className="grid lg:grid-cols-2 gap-5">
+          <div className="h-64"><ResponsiveContainer width="100%" height="100%"><BarChart layout="vertical" data={(metrics.root_cause_intelligence||[]).slice(0,8)} margin={{left:20,right:20}}><CartesianGrid strokeDasharray="3 3" horizontal={false}/><XAxis type="number" allowDecimals={false}/><YAxis type="category" dataKey="reason_code" width={120} tick={{fontSize:11}}/><Tooltip/><Bar dataKey="total" fill="#0369a1" radius={[0,4,4,0]}/></BarChart></ResponsiveContainer></div>
+          <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{['Reason','Share','Escalated','Opted out','Takeover','Scheduled','Rescued','Action'].map(x=><th className="p-2" key={x}>{x}</th>)}</tr></thead><tbody>{(metrics.root_cause_intelligence||[]).map(row=><tr className="border-t" key={row.reason_code}><td className="p-2 font-medium">{row.reason_code}</td><td className="p-2">{row.share_pct}%</td>{['escalated','opted_out','human_takeover','scheduled','rescued'].map(k=><td className="p-2" key={k}>{row.outcomes[k]??0}</td>)}<td className="p-2 min-w-56">{row.recommended_action}</td></tr>)}</tbody></table></div>
+        </div>:<p className="text-sm text-slate-500">No stored cases available for root-cause aggregation.</p>}
+      </section>}
+      {metrics&&<section className={panel}>
+        <h2 className="font-semibold mb-1">Business Impact Simulator</h2>
+        <p className="text-xs text-slate-500 mb-4">Modeled scenario estimates, not live realized revenue or RTO savings.</p>
+        <div className="grid md:grid-cols-4 gap-4">
+          {[['volume','Monthly NDR volume',0,1000000],['targetRate','Target rescue rate (%)',0,100],['outreachCost','Outreach cost per case (₹)',0,10000],['savedPerRescue','RTO/re-attempt cost saved per rescue (₹)',0,10000]].map(([key,label,min,max])=><label className="text-sm flex flex-col gap-1" key={key}>{label}<input type="number" min={min} max={max} value={scenario[key]} onChange={e=>setScenario({...scenario,[key]:e.target.value})}/></label>)}
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mt-5">
+          {[['Estimated rescued shipments',rescuedShipments],['Total outreach cost','₹'+totalOutreachCost.toLocaleString('en-IN')],['Gross RTO cost saved','₹'+grossRtoSaved.toLocaleString('en-IN')],['Net monthly savings','₹'+netMonthlySavings.toLocaleString('en-IN')],['Projected cost per rescued','₹'+projectedCostPerRescue.toFixed(2)]].map(([label,value])=><div className="rounded-lg bg-slate-50 p-3" key={label}><p className="font-bold text-lg">{value}</p><p className="text-xs text-slate-600">{label}</p></div>)}
+        </div>
+        <p className={'text-sm font-semibold mt-3 '+(projectedCostPerRescue<10?'text-emerald-700':'text-amber-700')}>{projectedCostPerRescue<10?'Projected cost meets the < ₹10 target.':'Projected cost is above the < ₹10 target.'}</p>
+      </section>}
       <section className={panel}><h2 className="font-semibold mb-4 flex items-center gap-2"><Search size={18}/> Shipment queue</h2><form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();run(()=>load(0))}}>
         {['search','brand','reason_code'].map(k=><label className="text-xs flex flex-col gap-1" key={k}>{({search:'NDR / AWB',brand:'Brand',reason_code:'Reason'})[k]}<input className="w-40" value={filters[k]} onChange={e=>setFilters({...filters,[k]:e.target.value})}/></label>)}
         {Object.entries({state:['open','resolved','escalated'],language:['en','hi','hinglish','ta'],opted_out:['true','false'],human_takeover:['true','false']}).map(([k,options])=><label key={k} className="text-xs flex flex-col gap-1">{k.replaceAll('_',' ')}<select value={filters[k]} onChange={e=>setFilters({...filters,[k]:e.target.value})}><option value="">All</option>{options.map(x=><option key={x}>{x}</option>)}</select></label>)}<button className={button} disabled={!token||busy}>Apply</button></form>

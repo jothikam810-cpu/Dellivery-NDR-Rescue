@@ -8,6 +8,41 @@ from backend.app.economics import estimated_cost_per_rescue
 RECOVERY_ACTIONS = {"schedule_reattempt", "correct_address", "convert_prepaid"}
 
 
+def _normalize_reason(value):
+    if not isinstance(value, str) or not value.strip():
+        return "UNKNOWN"
+    return re.sub(r"[^A-Za-z0-9]+", "_", value.strip()).strip("_").upper() or "UNKNOWN"
+
+
+def _top_values(cases, key, limit=3):
+    counts = {}
+    for case in cases:
+        value = case.get(key)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        normalized = value.strip()
+        counts[normalized] = counts.get(normalized, 0) + 1
+    return [
+        {"value": value, "count": count}
+        for value, count in sorted(counts.items(), key=lambda item: (-item[1], item[0].casefold()))[:limit]
+    ]
+
+
+def _recommended_action(reason):
+    normalized = reason.casefold()
+    if "address" in normalized or "house" in normalized or "flat" in normalized:
+        return "Prompt for missing house/flat number, landmark, city and pincode; validate address fields."
+    if "unreachable" in normalized or "not_reachable" in normalized or "callback" in normalized:
+        return "Prioritize a callback slot and schedule a reattempt within the configured outreach SLA."
+    if "refus" in normalized or "rto" in normalized:
+        return "Confirm the return preference and STOP/return handling; avoid an unnecessary reattempt."
+    if "future" in normalized or "resched" in normalized:
+        return "Offer callback/reattempt slots and confirm a permitted delivery date and time."
+    if "cod" in normalized or "payment" in normalized:
+        return "Confirm COD readiness or offer prepaid conversion with explicit confirmation."
+    return "Review stored case evidence and route the customer to the most applicable rescue action."
+
+
 def parse_time(value):
     if not isinstance(value, str):
         return None
@@ -111,6 +146,45 @@ def summarize(cases, outreach, resolutions, dispatches, observations, jobs, now,
             reattempt_cost=reattempt_cost,
             rto_cost_saved=rto_cost_saved,
         )
+    scheduled_nids = {
+        d["ndr_id"] for d in dispatches
+        if d.get("action") in RECOVERY_ACTIONS
+    }
+    rescued_nids = set()
+    for nid in dispatch_by_case:
+        obs = observed.get(nid)
+        if obs is not None:
+            delivered = parse_time(obs["delivered_at"])
+            if obs["status"] == "delivered" and delivered and any(
+                checked <= delivered for checked in dispatch_by_case[nid]
+            ):
+                rescued_nids.add(nid)
+
+    reason_groups = {}
+    for case in cases:
+        reason = _normalize_reason(case.get("reason_code"))
+        group = reason_groups.setdefault(reason, [])
+        group.append(case)
+    root_cause_intelligence = []
+    case_total = len(cases)
+    for reason in sorted(reason_groups, key=lambda value: (-len(reason_groups[value]), value)):
+        group = reason_groups[reason]
+        nids = {case["ndr_id"] for case in group}
+        root_cause_intelligence.append({
+            "reason_code": reason,
+            "total": len(group),
+            "share_pct": round(100 * len(group) / case_total, 2) if case_total else 0.0,
+            "outcomes": {
+                "escalated": sum(case.get("state") == "escalated" for case in group),
+                "opted_out": sum(bool(case.get("opted_out")) for case in group),
+                "human_takeover": sum(bool(case.get("human_takeover")) for case in group),
+                "scheduled": sum(case["ndr_id"] in scheduled_nids for case in group),
+                "rescued": sum(case["ndr_id"] in rescued_nids for case in group),
+            },
+            "top_brands": _top_values(group, "brand"),
+            "top_languages": _top_values(group, "language"),
+            "recommended_action": _recommended_action(reason),
+        })
     return {
         "case_count": len(cases),
         "shipment_count": len(selected),
@@ -132,6 +206,7 @@ def summarize(cases, outreach, resolutions, dispatches, observations, jobs, now,
         "rescued": rescued if checked_count else None,
         "rescued_percentage": round(100 * rescued / eligible, 2) if checked_count and eligible else None,
         "cost_per_rescued_shipment_inr": round(cost_per_rescue, 2) if cost_per_rescue is not None else None,
+        "root_cause_intelligence": root_cause_intelligence,
         "pending_jobs": sum(j["state"] == "pending" for j in jobs),
         "overdue_jobs": sum(j["state"] == "pending" and (parse_time(j["due_at"]) or now) <= now for j in jobs),
         "note": "Contact is simulated. Rescue is a lower-bound observed delivery-after-verified-intervention rate, not causal attribution. Unchecked shipments are not assumed delivered.",

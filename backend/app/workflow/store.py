@@ -382,7 +382,10 @@ class WorkflowStore:
         from backend.app.workflow.operations_metrics import summarize
         with closing(self._connect()) as db:
             db.execute("BEGIN")
-            cases = [dict(x) for x in db.execute("SELECT ndr_id, awb, state, opted_out, created_at, outreach_deadline_at FROM ndr_cases")]
+            cases = [dict(x) for x in db.execute(
+                "SELECT ndr_id, awb, state, opted_out, human_takeover, language, brand, reason_code, "
+                "created_at, outreach_deadline_at FROM ndr_cases"
+            )]
             outreach = [dict(x) for x in db.execute("""SELECT ndr_id, MIN(created_at) AS first_outreach
                 FROM ndr_messages WHERE direction='outbound' AND job_key='outreach:' || ndr_id GROUP BY ndr_id""")]
             resolutions = [dict(x) for x in db.execute("""SELECT ndr_id, MAX(created_at) AS resolved_at
