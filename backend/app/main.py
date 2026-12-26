@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from dotenv import load_dotenv
 
@@ -62,16 +62,10 @@ from backend.app.eval_router import router as eval_router
 
 app.include_router(eval_router)
 
-# Retain the original dashboard at / as a known-good fallback.
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
 _react_dist = Path(__file__).resolve().parents[2] / "frontend" / "react" / "dist"
 if (_react_dist / "index.html").is_file():
     app.mount("/ui", StaticFiles(directory=_react_dist, html=True), name="react_dashboard")
-else:
-    @app.get("/ui/", include_in_schema=False)
-    def react_dashboard_fallback():
-        return RedirectResponse("/")
 
 
 
@@ -153,7 +147,7 @@ def health():
 
 @app.get("/", include_in_schema=False)
 def dashboard():
-    return FileResponse(Path(__file__).parents[2] / "frontend" / "index.html")
+    return RedirectResponse(url="/ui/", status_code=307)
 
 
 @app.get("/api/cases")

@@ -319,9 +319,9 @@ function App() {
             )}
             <a
               className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1.5 text-xs md:text-sm font-medium text-white transition"
-              href="/"
+              href="/ui/"
             >
-              Legacy console
+              Operations console
             </a>
           </div>
         </div>

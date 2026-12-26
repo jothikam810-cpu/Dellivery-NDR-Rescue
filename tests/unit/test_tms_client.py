@@ -9,6 +9,8 @@ from pydantic import ValidationError
 
 import backend.app.integrations.tms.client as client
 
+client._ensure_tms_config()
+
 
 class StubHttpClient:
     def __init__(self, responses):

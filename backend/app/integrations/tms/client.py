@@ -41,19 +41,29 @@ API_KEY = os.getenv("TMS_API_KEY")
 RATE_LIMIT = int(os.getenv("TMS_RATE_LIMIT", "30"))
 TIMEOUT = float(os.getenv("TMS_TIMEOUT_SECONDS", "15"))
 MAX_ATTEMPTS = int(os.getenv("TMS_MAX_RETRIES", "5"))
-if not BASE_URL or not API_KEY:
-    raise ValueError("Missing TMS configuration")
 rate_limiter_registry = RateLimiterRegistry(RATE_LIMIT)
-rate_limiter = rate_limiter_registry.get(API_KEY)
+rate_limiter = None
 _journal = None
 _json_adapter = TypeAdapter(JsonValue)
-http_client = httpx.Client(
-    base_url=BASE_URL,
-    headers={
-        "Authorization": f"Bearer {API_KEY}"
-    },
-    timeout=TIMEOUT
-)
+http_client = None
+
+
+def _ensure_tms_config():
+    global BASE_URL, API_KEY, rate_limiter, http_client
+    BASE_URL = BASE_URL or os.getenv("TMS_BASE_URL")
+    API_KEY = API_KEY or os.getenv("TMS_API_KEY")
+    if not BASE_URL or not API_KEY:
+        raise ValueError("Missing TMS configuration")
+    if rate_limiter is None:
+        rate_limiter = rate_limiter_registry.get(API_KEY)
+    if http_client is None:
+        http_client = httpx.Client(
+            base_url=BASE_URL,
+            headers={"Authorization": f"Bearer {API_KEY}"},
+            timeout=TIMEOUT,
+        )
+
+
 def is_retryable_error(error):
     if isinstance(error, httpx.HTTPStatusError):
         return error.response.status_code in (
@@ -116,6 +126,7 @@ def log_retry(retry_state):
     reraise=True
 )
 def request(method, path, **kwargs):
+    _ensure_tms_config()
     if method.upper() != "GET":
         raise ValueError(
             "Only GET requests are currently supported"
@@ -138,6 +149,7 @@ def request(method, path, **kwargs):
     reraise=True,
 )
 def _send_write(path, payload, idempotency_key):
+    _ensure_tms_config()
     rate_limiter.acquire()
     response = http_client.request(
         "POST",
@@ -338,6 +350,7 @@ def _shipment_snapshot(awb):
 
 
 def _write(path, payload, idempotency_key, *, awb=None, journal=None):
+    _ensure_tms_config()
     operation_journal = journal or get_idempotency_journal()
     request_fingerprint = {"method": "POST", "path": path, "body": payload}
     reservation = operation_journal.reserve(idempotency_key, request_fingerprint)
