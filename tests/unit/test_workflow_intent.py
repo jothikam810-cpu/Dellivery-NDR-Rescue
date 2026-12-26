@@ -39,6 +39,11 @@ def test_stop_action_takes_priority_and_suppresses_all_outbound():
     assert decide_action(result, opted_out=True).action is Action.OPT_OUT
 
 
+def test_hinglish_stop_phrases_are_recognized():
+    assert classify_intent("message mat karo").intent is Intent.STOP
+    assert classify_intent("band kar do").intent is Intent.STOP
+
+
 def test_consequential_action_requires_confirmation():
     result = classify_intent("Please deliver tomorrow")
 

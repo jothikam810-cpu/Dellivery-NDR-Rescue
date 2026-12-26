@@ -130,7 +130,8 @@ def execute_tms_action(action: str, awb: str, payload: dict, idempotency_key: st
 
 
 _AFFIRMATIONS = {
-    "yes", "yes please", "yes confirm", "confirm", "confirmed", "haan", "han", "हाँ", "हां", "ठीक है", "ஆம்", "சரி"
+    "yes", "yes please", "yes confirm", "yes correct", "confirm", "confirmed", "haan", "haan correct",
+    "han", "हाँ", "हां", "ठीक है", "ஆம்", "சரி",
 }
 _NEGATIONS = {"no", "no thanks", "cancel", "don't", "dont", "नहीं", "मत", "வேண்டாம்", "இல்லை"}
 
@@ -255,9 +256,20 @@ def simulate_customer_turn(
         case = store.set_language(ndr_id, language)
     store.append_message(ndr_id, "inbound", turn.text, language)
     if classify_intent(turn.text).intent is Intent.STOP:
-        store.set_opt_out(ndr_id)
+        case = store.set_opt_out(ndr_id)
+        store.suppress_pending_jobs(ndr_id)
         store.set_pending_action(ndr_id, Action.OPT_OUT.value)
         store.confirm_pending_action(ndr_id)
+        if os.getenv("TMS_WRITES_ENABLED", "false").casefold() == "true" and os.getenv("TMS_API_KEY"):
+            try:
+                from backend.app.integrations.tms import client as tms
+                key_material = f"{ndr_id}:{case.pending_action_id}".encode("utf-8")
+                idempotency_key = "workflow-" + hashlib.sha256(key_material).hexdigest()[:32]
+                tms.opt_out(case.awb, idempotency_key=idempotency_key)
+            except Exception as error:
+                store.record_audit(ndr_id, f"tms_opt_out_failed:{type(error).__name__}")
+        else:
+            store.record_audit(ndr_id, "tms_opt_out_queued:write_gate_or_api_key_unavailable")
         return {
             "intent": Intent.STOP.value, "language": language, "confidence": 1.0,
             "entities": {}, "response": None, "action": Action.OPT_OUT.value,
@@ -392,6 +404,27 @@ def simulate_customer_turn(
                 "tms_action_executed": False, "action_confirmed": False}
     context = store.conversation(ndr_id)[-10:]
     result = agent.interpret(turn.text, context, brand=case.brand)
+    if result.action is Action.NO_ACTION:
+        reason_actions = {
+            "CUSTOMER_NOT_REACHABLE": Action.SCHEDULE_REATTEMPT,
+            "ADDRESS_ISSUE": Action.CORRECT_ADDRESS,
+            "CUSTOMER_REFUSED": Action.RTO,
+            "FUTURE_DELIVERY_REQUESTED": Action.SCHEDULE_REATTEMPT,
+            "COD_NOT_READY": Action.CONVERT_PREPAID,
+        }
+        reason_action = reason_actions.get(str(case.reason_code or "").upper())
+        if reason_action is not None:
+            if reason_action in {Action.SCHEDULE_REATTEMPT, Action.CORRECT_ADDRESS, Action.RTO}:
+                payload = collect(reason_action.value, turn.text)
+                response = prompt(reason_action.value, payload, language)
+            else:
+                response = "Please confirm whether you want to switch this COD shipment to prepaid."
+            result = result.model_copy(update={
+                "action": reason_action,
+                "requires_confirmation": True,
+                "response": response,
+                "language": language,
+            })
     if result.intent.value == "stop":
         store.set_opt_out(ndr_id)
         store.set_pending_action(ndr_id, Action.OPT_OUT.value)

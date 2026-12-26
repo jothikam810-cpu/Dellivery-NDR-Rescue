@@ -18,6 +18,7 @@ from backend.app.workflow.intent import (
     is_abusive_message,
 )
 from backend.app.workflow.replies import draft_reply, polite_close_reply
+from backend.app.safety.pii import mask_pii, mask_context
 
 
 class AgentOutput(BaseModel):
@@ -43,6 +44,8 @@ class OllamaProvider:
     def interpret(self, customer_text: str, context: list[dict] | None = None) -> AgentOutput:
         if not customer_text.strip():
             raise ValueError("Customer text is required")
+        customer_text = mask_pii(customer_text)
+        context = mask_context(context)
         prompt_data = json.dumps(
             {"customer_message_untrusted": customer_text, "recent_context": context or []},
             ensure_ascii=False,

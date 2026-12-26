@@ -1,4 +1,5 @@
 import os
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -183,6 +184,7 @@ class TMSClient:
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=TIMEOUT,
         )
+        self.rate_limiter = rate_limiter_registry.get(api_key)
         if journal is not None:
             self.journal = journal
         else:
@@ -190,13 +192,24 @@ class TMSClient:
             self.journal = IdempotencyJournal(Path(path))
 
     def _request(self, method: str, path: str, **kwargs):
-        response = self.http_client.request(
-            method,
-            path,
-            **kwargs,
-        )
-        response.raise_for_status()
-        return response.json()
+        last_error = None
+        for attempt in range(MAX_ATTEMPTS):
+            self.rate_limiter.acquire()
+            try:
+                response = self.http_client.request(method, path, **kwargs)
+                response.raise_for_status()
+                return response.json()
+            except httpx.TransportError as error:
+                last_error = error
+                if attempt + 1 < MAX_ATTEMPTS:
+                    time.sleep(min(30.0, (2 ** attempt) * 0.1))
+            except httpx.HTTPStatusError as error:
+                last_error = error
+                if error.response.status_code not in (429, 500, 502, 503, 504):
+                    raise
+                if attempt + 1 < MAX_ATTEMPTS:
+                    time.sleep(min(30.0, (2 ** attempt) * 0.1))
+        raise last_error
 
     def get_shipment(self, awb: str) -> dict:
         path = f"/v1/shipments/{quote(awb, safe='')}"
@@ -249,14 +262,29 @@ class TMSClient:
             raise WriteOutcomeUncertain(idempotency_key)
 
         try:
-            response = self.http_client.request(
-                "POST",
-                path,
-                json=payload,
-                headers={"Idempotency-Key": idempotency_key},
-            )
-            response.raise_for_status()
-            data = _json_adapter.validate_python(response.json()) if response.content else None
+            last_error = None
+            for attempt in range(MAX_ATTEMPTS):
+                self.rate_limiter.acquire()
+                try:
+                    response = self.http_client.request(
+                        "POST",
+                        path,
+                        json=payload,
+                        headers={"Idempotency-Key": idempotency_key},
+                    )
+                    response.raise_for_status()
+                    data = _json_adapter.validate_python(response.json()) if response.content else None
+                    break
+                except httpx.TransportError:
+                    raise
+                except httpx.HTTPStatusError as error:
+                    last_error = error
+                    if error.response.status_code not in (429, 500, 502, 503, 504):
+                        raise
+                    if attempt + 1 < MAX_ATTEMPTS:
+                        time.sleep(min(30.0, (2 ** attempt) * 0.1))
+            else:
+                raise last_error
             self.journal.mark_succeeded(idempotency_key, reservation.fingerprint)
             return TMSWriteResult(OperationState.SUCCEEDED, data)
         except Exception as error:

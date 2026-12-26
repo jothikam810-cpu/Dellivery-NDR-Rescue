@@ -160,6 +160,14 @@ def test_confirmed_write_back(eval_app, monkeypatch, initial, confirmed, action_
     assert any(method == "POST" and path.endswith(action_path) for method, path, _ in clients[key].calls)
 
 
+def test_yes_correct_is_a_valid_confirmation(eval_app):
+    client, _ = eval_app
+    conversation = create(eval_app, key="yes-correct-key").json()["conversation_id"]
+    client.post(f"/api/eval/conversations/{conversation}/messages", json={"text": "reschedule tomorrow morning"})
+    response = client.post(f"/api/eval/conversations/{conversation}/messages", json={"text": "Yes, correct"})
+    assert response.status_code == 200
+
+
 def test_lost_response_reconciles_without_duplicate_post(monkeypatch, tmp_path):
     freeze_weekday(monkeypatch)
     monkeypatch.setenv("EVAL_ENDPOINTS_ENABLED", "true")

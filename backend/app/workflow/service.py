@@ -11,6 +11,8 @@ from backend.app.integrations.tms.schemas import NdrEvent
 from backend.app.workflow.store import WorkflowStore
 from backend.app.workflow.replies import draft_reply
 from backend.app.workflow.intent import Intent, IntentResult
+from backend.app.workflow.replies import draft_reply
+from backend.app.workflow.intent import Intent, IntentResult
 
 
 def brand_escalation_reply(language: str, brand: str | None = None) -> str:
@@ -39,13 +41,19 @@ def ingest_tms_record(
     event = NdrEvent.model_validate(record)
 
     def create_case(validated_record: dict):
-        language = event.customer.preferred_language if event.customer else None
+        preferred = event.customer.preferred_language if event.customer else None
+        if preferred not in {"en", "hi", "hinglish", "ta"}:
+            preferred = None
+        outreach_language = preferred or "en"
         store.ingest_case(
-            event.ndr_id, event.awb, language,
+            event.ndr_id, event.awb, preferred,
             brand=event.brand, reason_code=event.reason_code,
             outreach_due_at=None,
             outreach_deadline_at=outreach_deadline(event.attempted_at),
         )
+        draft = draft_reply(IntentResult(Intent.UNKNOWN, outreach_language, 1.0, False))
+        if draft.text:
+            store.record_initial_outreach(event.ndr_id, draft.text, outreach_language)
 
     result = ingest_ndr_event(
         event.ndr_id,

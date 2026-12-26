@@ -498,6 +498,52 @@ class WorkflowStore:
             db.commit()
             return int(cursor.lastrowid)
 
+    def record_initial_outreach(self, ndr_id: str, body: str, language: str | None = None) -> int:
+        """Record immediate initial outreach and associate it with outreach SLA tracking."""
+        if not body.strip():
+            raise ValueError("Initial outreach message is required")
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT opted_out, human_takeover, state FROM ndr_cases WHERE ndr_id = ?", (ndr_id,)).fetchone()
+            if row is None:
+                db.rollback()
+                raise KeyError(ndr_id)
+            if row["opted_out"] or row["human_takeover"] or row["state"] != "open":
+                db.rollback()
+                return 0
+            job_key = f"outreach:{ndr_id}"
+            if db.execute("SELECT 1 FROM ndr_messages WHERE ndr_id=? AND job_key=?", (ndr_id, job_key)).fetchone():
+                db.commit()
+                return 0
+            now = self._now()
+            cursor = db.execute(
+                "INSERT INTO ndr_messages (ndr_id, direction, body, language, created_at, job_key) "
+                "VALUES (?, 'outbound', ?, ?, ?, ?)",
+                (ndr_id, body, language, now, job_key),
+            )
+            db.execute("UPDATE ndr_cases SET updated_at = ? WHERE ndr_id = ?", (now, ndr_id))
+            self._audit(db, ndr_id, "initial_outreach_recorded", now)
+            db.commit()
+            return int(cursor.lastrowid)
+
+    def suppress_pending_jobs(self, ndr_id: str) -> int:
+        now = self._now()
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            cursor = db.execute(
+                "UPDATE workflow_jobs SET state='completed', lease_until=NULL, updated_at=? "
+                "WHERE ndr_id=? AND state IN ('pending','running')",
+                (now, ndr_id),
+            )
+            db.commit()
+            return cursor.rowcount
+
+    def record_audit(self, ndr_id: str, action: str) -> None:
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._audit(db, ndr_id, action, self._now())
+            db.commit()
+
     def conversation(self, ndr_id: str) -> list[dict]:
         with closing(self._connect()) as db:
             rows = db.execute(

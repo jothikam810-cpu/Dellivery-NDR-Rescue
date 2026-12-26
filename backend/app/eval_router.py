@@ -40,7 +40,10 @@ class EvalSession:
 
 
 _sessions: dict[str, EvalSession] = {}
-_AFFIRMATIONS = {"yes", "yes please", "confirm", "confirmed", "haan", "ha", "हाँ", "हां", "ठीक है", "ஆம்", "சரி"}
+_AFFIRMATIONS = {
+    "yes", "yes please", "yes correct", "confirm", "confirmed", "haan", "haan correct",
+    "ha", "हाँ", "हां", "ठीक है", "ஆம்", "சரி",
+}
 
 
 def _enabled() -> bool:

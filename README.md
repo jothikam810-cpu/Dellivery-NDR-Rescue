@@ -12,11 +12,11 @@ Set-Location D:\Dellivery-NDR-Rescue
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The permanent local suite currently passes 289 tests plus 10 subtests using mocked HTTP responses, sanitized fixtures, and temporary local SQLite fixtures. A minimal read-only sandbox verification was performed; this is not an end-to-end production validation. Do not use real customer records or live TMS writes for testing.
+The permanent local suite currently passes **296 passed, 10 subtests passed** using mocked HTTP responses, sanitized fixtures, and temporary local SQLite fixtures. A minimal read-only sandbox verification was performed; this is not an end-to-end production validation. Do not use real customer records or live TMS writes for testing.
 
 ## Configuration and secrets
 
-`.env.example` lists configuration names. Keep working credentials and tenant configuration in the existing ignored local `.env`; do not overwrite or regenerate it. Never commit or print secret values. Relevant names include `TMS_BASE_URL`, `TMS_API_KEY`, `TMS_RATE_LIMIT`, `TMS_TIMEOUT_SECONDS`, `TMS_MAX_RETRIES`, `TMS_IDEMPOTENCY_DB_PATH`, `OPS_API_TOKEN`, `WORKFLOW_DB_PATH`, `WORKFLOW_SCHEDULER_ENABLED`, `WORKFLOW_SCHEDULER_POLL_SECONDS`, and `OLLAMA_MODEL`. The TMS client reads `TMS_BASE_URL` and `TMS_API_KEY` from environment at import. `TMS_WRITES_ENABLED` defaults to `false`; the confirmed-action endpoint refuses writes until an operator explicitly enables this server-side gate. Environment-gated evaluator conversation endpoints are implemented in `backend/app/eval_router.py`.
+`.env.example` lists configuration names. Keep working credentials and tenant configuration in the existing ignored local `.env`; do not overwrite or regenerate it. Never commit or print secret values. Evaluator/TMS names are `EVAL_ENDPOINTS_ENABLED`, `TMS_WRITES_ENABLED`, and `TMS_BASE_URL`; other names include `TMS_API_KEY`, `TMS_RATE_LIMIT`, `TMS_TIMEOUT_SECONDS`, `TMS_MAX_RETRIES`, `TMS_IDEMPOTENCY_DB_PATH`, `OPS_API_TOKEN`, `WORKFLOW_DB_PATH`, `WORKFLOW_SCHEDULER_ENABLED`, `WORKFLOW_SCHEDULER_POLL_SECONDS`, and `OLLAMA_MODEL`. The TMS client reads `TMS_BASE_URL` and `TMS_API_KEY` from environment at import. `TMS_WRITES_ENABLED` defaults to `false`; the confirmed-action endpoint refuses writes until an operator explicitly enables this server-side gate. When `EVAL_ENDPOINTS_ENABLED=true`, evaluator conversation endpoints are enabled and their confirmed write-backs use the request's `tms_api_key` in an isolated `TMSClient`, even if `TMS_WRITES_ENABLED=false`; set `EVAL_ENDPOINTS_ENABLED=true` in Render's Environment Variables too.
 
 Set `OPS_API_TOKEN` before starting the local operations app. Set `WORKFLOW_DB_PATH` to choose its SQLite database. The app serves the dashboard at `/` and authenticated operations endpoints under `/api/`. When `WORKFLOW_SCHEDULER_ENABLED=true`, scheduled outreach/reminder jobs use the local simulated channel; no customer messaging provider is configured. The customer chat view and simulator do not send WhatsApp messages. A customer confirmation is persisted; TMS write execution also requires `TMS_WRITES_ENABLED=true` and an operator-authenticated request.
 
@@ -32,6 +32,24 @@ On Windows, if port `8000` returns `[WinError 10013]` (an address/port access co
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8001
 ```
+
+## 300-conversation harness and rescue cost
+
+The current-code all-data 300-conversation harness result is **60.00% (159/265 mapped outcomes)** over the 265 supported gold actions; 35 labels are unmapped (`redirect`/`no_promise`) and this is an exploratory all-data run, not an independent holdout. An actual ₹ cost per rescued shipment is not established in the checked-in code/output: the helper and metrics are implemented, but no verified rescued-count plus cost inputs/RTO savings result is recorded. Re-run or supply measured inputs before reporting a single production cost figure.
+
+## Ops Console demo login
+
+Set `OPS_API_TOKEN` locally or in Render to a chosen operator token, then open `/ui/` or `/` and enter that exact token in the Ops Console operator-token field. Until deployment, use `<set-in-Render>` only as a placeholder; do not put a real secret in documentation or source control.
+
+## Current status
+
+- **M1–M6:** locally implemented/tested pilot milestones; live WhatsApp, production rescue outcomes and hosted deployment remain externally/production dependent.
+- **G1:** pure estimated cost-per-rescue helper plus optional pilot reporting.
+- **G2:** per-brand display name/support/tone/policy/reschedule configuration.
+- **Official bonuses:** pincode serviceability validation and native Hindi/Tamil script reply support.
+- **Root-Cause Intelligence:** deterministic stored-case aggregation, `/api/metrics` exposure and React chart/table.
+- **Business Impact Simulator:** interactive modeled React what-if estimates; not realized revenue or live RTO savings.
+- **Out of scope:** outbound voice calls/live WhatsApp delivery and real customer messaging.
 
 ## Project notes
 

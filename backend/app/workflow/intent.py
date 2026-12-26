@@ -70,6 +70,8 @@ _ABUSIVE = (
 _STOP += (
     "stop messaging", "stop contacting me",
     "no more messages", "message mat karo",
+    "stop karo", "band karo", "band kar do", "rok do", "ruk jao",
+    "mat message karo", "messages band karo",
     "मैसेज मत करो", "संदेश मत भेजो",
     "செய்தி அனுப்ப வேண்டாம்",
 )

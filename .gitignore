@@ -16,8 +16,15 @@ data/processed/
 docs/client_brief.md
 docs/kickoff_transcript.md
 docs/source/
+client_brief.md
+kickoff_transcript.md
+ndr_events.jsonl
+sample_conversations.jsonl
 *.db
 *.sqlite3
+*.sqlite3.*
+*.bak
+*.bak.*
 *.log
 # Frontend
 node_modules/

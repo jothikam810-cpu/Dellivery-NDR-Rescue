@@ -22,7 +22,10 @@ def test_tms_record_creates_minimal_persistent_case_and_deduplicates(tmp_path):
     case = store.get_case(record["ndr_id"])
     assert case.awb == record["awb"]
     assert case.language is None
-    assert store.conversation(case.ndr_id) == []
+    conversation = store.conversation(case.ndr_id)
+    assert len(conversation) == 1
+    assert conversation[0]["direction"] == "outbound"
+    assert conversation[0]["language"] == "en"
 
 
 def test_stop_suppresses_locally_before_calling_tms_and_blocks_messages(tmp_path):
