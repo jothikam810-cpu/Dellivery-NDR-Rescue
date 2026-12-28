@@ -59,6 +59,50 @@ def test_client_uses_registry_limiter_for_configured_key():
     assert client.rate_limiter is client.rate_limiter_registry.get(client.API_KEY)
 
 
+def test_tms_configuration_is_read_again_after_environment_changes(monkeypatch):
+    monkeypatch.setattr(client, "http_client", None)
+    monkeypatch.setattr(client, "_http_client_config", None)
+    monkeypatch.setattr(client, "BASE_URL", None)
+    monkeypatch.setattr(client, "API_KEY", None)
+    monkeypatch.setattr(client, "rate_limiter", None)
+
+    monkeypatch.setenv("TMS_BASE_URL", "https://first.example.invalid///")
+    monkeypatch.setenv("TMS_API_KEY", "synthetic-first-key")
+    client._ensure_tms_config()
+    first_client = client.http_client
+    assert str(first_client.base_url).rstrip("/") == "https://first.example.invalid"
+    assert first_client.headers["Authorization"] == "Bearer synthetic-first-key"
+
+    monkeypatch.setenv("TMS_BASE_URL", "http://second.example.invalid/")
+    monkeypatch.setenv("TMS_API_KEY", "synthetic-second-key")
+    client._ensure_tms_config()
+    assert client.http_client is not first_client
+    assert str(client.http_client.base_url).rstrip("/") == "http://second.example.invalid"
+    assert client.http_client.headers["Authorization"] == "Bearer synthetic-second-key"
+    assert client.rate_limiter is client.rate_limiter_registry.get("synthetic-second-key")
+
+
+def test_source_mode_uses_current_environment(monkeypatch):
+    monkeypatch.delenv("TMS_SOURCE_MODE", raising=False)
+    monkeypatch.setenv("TMS_BASE_URL", "https://tms.example.invalid")
+    monkeypatch.setenv("TMS_API_KEY", "synthetic-test-api-key")
+    assert client.get_source_mode() == "live"
+
+    monkeypatch.delenv("TMS_API_KEY")
+    assert client.get_source_mode() == "mock"
+    monkeypatch.setenv("TMS_SOURCE_MODE", "mock")
+    assert client.get_source_mode() == "mock"
+    monkeypatch.setenv("TMS_SOURCE_MODE", "unexpected")
+    with pytest.raises(client.TMSConfigurationError):
+        client.get_source_mode()
+
+
+@pytest.mark.parametrize("base_url", ["", "ftp://tms.example.invalid", "relative/path"])
+def test_tms_base_url_requires_absolute_http_or_https(base_url):
+    with pytest.raises(client.TMSConfigurationError):
+        client.normalize_base_url(base_url)
+
+
 def test_get_shipment_and_pincode_validate_only_documented_json_shapes(monkeypatch):
     stub = StubHttpClient(
         [

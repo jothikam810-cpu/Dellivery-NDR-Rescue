@@ -2,7 +2,7 @@
 ## Live Demo
 - **App:** https://dellivery-ndr-rescue-production-8340453f.up.railway.app/
 - **UI Route:** https://dellivery-ndr-rescue-production-8340453f.up.railway.app/ui/
-- **Operator Token:** `demo-ops-2026`
+- **Operator Token:** configure `OPS_API_TOKEN` in the deployment environment; do not store it in this repository.
 
 This repository is an in-progress pilot project. Read [`docs/discovery.md`](docs/discovery.md), the authoritative source documents under `docs/source/`, and [`HANDOFF.md`](HANDOFF.md). The original 133-checkpoint tracker is [`docs/source/ORIGINAL_CHECKPOINT_TRACKER.md`](docs/source/ORIGINAL_CHECKPOINT_TRACKER.md). Raw pilot datasets remain local under ignored `data/raw/`.
 
@@ -16,13 +16,54 @@ Set-Location D:\Dellivery-NDR-Rescue
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The permanent local suite currently passes **296 passed, 10 subtests passed** using mocked HTTP responses, sanitized fixtures, and temporary local SQLite fixtures. A minimal read-only sandbox verification was performed; this is not an end-to-end production validation. Do not use real customer records or live TMS writes for testing.
+The local suite uses mocked HTTP responses, sanitized fixtures, and temporary local SQLite fixtures. A minimal read-only sandbox verification was performed; this is not an end-to-end production validation. Do not use real customer records or live TMS writes for testing.
 
 ## Configuration and secrets
 
-`.env.example` lists configuration names. Keep working credentials and tenant configuration in the existing ignored local `.env`; do not overwrite or regenerate it. Never commit or print secret values. Evaluator/TMS names are `EVAL_ENDPOINTS_ENABLED`, `TMS_WRITES_ENABLED`, and `TMS_BASE_URL`; other names include `TMS_API_KEY`, `TMS_RATE_LIMIT`, `TMS_TIMEOUT_SECONDS`, `TMS_MAX_RETRIES`, `TMS_IDEMPOTENCY_DB_PATH`, `OPS_API_TOKEN`, `WORKFLOW_DB_PATH`, `WORKFLOW_SCHEDULER_ENABLED`, `WORKFLOW_SCHEDULER_POLL_SECONDS`, and `OLLAMA_MODEL`. The TMS client reads `TMS_BASE_URL` and `TMS_API_KEY` from environment at import. `TMS_WRITES_ENABLED` defaults to `false`; the confirmed-action endpoint refuses writes until an operator explicitly enables this server-side gate. When `EVAL_ENDPOINTS_ENABLED=true`, evaluator conversation endpoints are enabled and their confirmed write-backs use the request's `tms_api_key` in an isolated `TMSClient`, even if `TMS_WRITES_ENABLED=false`; set `EVAL_ENDPOINTS_ENABLED=true` in Render's Environment Variables too.
+`.env.example` lists configuration names. Keep credentials and tenant configuration in an ignored local `.env`; never commit or print secret values. TMS configuration is read from the environment for each operation. `TMS_BASE_URL` is normalized and must be an absolute `http://` or `https://` URL. `TMS_SOURCE_MODE` accepts `live` or `mock`: it defaults to `live` when both TMS URL and key are configured, and otherwise uses the bundled deterministic mock fixture. Set it explicitly to select a mode.
 
-Set `OPS_API_TOKEN` before starting the local operations app. Set `WORKFLOW_DB_PATH` to choose its SQLite database. The app serves the dashboard at `/` and authenticated operations endpoints under `/api/`. When `WORKFLOW_SCHEDULER_ENABLED=true`, scheduled outreach/reminder jobs use the local simulated channel; no customer messaging provider is configured. The customer chat view and simulator do not send WhatsApp messages. A customer confirmation is persisted; TMS write execution also requires `TMS_WRITES_ENABLED=true` and an operator-authenticated request.
+`TMS_WRITES_ENABLED` defaults to `false`; confirmed-action write routes remain blocked unless an operator explicitly enables this server-side gate. `OPS_API_TOKEN` is required for every protected operations API route. The customer chat view and simulator do not send WhatsApp messages. A customer confirmation is persisted, but it does not itself execute a TMS write.
+
+### Railway deployment variables
+
+For an immediately populated demo dashboard, set these Railway variables:
+
+```text
+OPS_API_TOKEN=<generate a private operator token>
+TMS_SOURCE_MODE=mock
+TMS_BASE_URL=
+TMS_API_KEY=
+TMS_WRITES_ENABLED=false
+```
+
+For live read-only sync, set `TMS_SOURCE_MODE=live`, `TMS_BASE_URL=https://<your-tms-host>`, and `TMS_API_KEY=<your-TMS-key>`. Keep `TMS_WRITES_ENABLED=false` unless production write access has been separately approved. To persist local workflow data across Railway restarts, attach a Railway volume and set `WORKFLOW_DB_PATH` to a SQLite file on its mount, for example `/data/workflow.sqlite3`. The mock fixture contains synthetic shipment metadata only; sync creates cases and simulated outreach jobs in the workflow database.
+
+After deployment, paste the private `OPS_API_TOKEN` into the `/ui/` operator-token field and select **Refresh**. The dashboard identifies the active source as **mock demo data** or **live TMS** after refresh. **Sync TMS** imports the selected source and refreshes cases, metrics, and jobs.
+
+Authenticated API smoke checks (replace the base URL; keep the token in your shell environment):
+
+```bash
+export OPS_API_TOKEN='<your-private-operator-token>'
+BASE_URL='https://<your-railway-host>'
+curl -sS -X POST "$BASE_URL/api/sync" -H "Authorization: Bearer $OPS_API_TOKEN"
+curl -sS "$BASE_URL/api/cases" -H "Authorization: Bearer $OPS_API_TOKEN"
+curl -sS "$BASE_URL/api/metrics" -H "Authorization: Bearer $OPS_API_TOKEN"
+curl -sS "$BASE_URL/api/jobs" -H "Authorization: Bearer $OPS_API_TOKEN"
+```
+
+PowerShell equivalent:
+
+```powershell
+$env:OPS_API_TOKEN = '<your-private-operator-token>'
+$baseUrl = 'https://<your-railway-host>'
+$headers = @{ Authorization = "Bearer $env:OPS_API_TOKEN" }
+Invoke-RestMethod -Method Post -Uri "$baseUrl/api/sync" -Headers $headers
+Invoke-RestMethod -Uri "$baseUrl/api/cases" -Headers $headers
+Invoke-RestMethod -Uri "$baseUrl/api/metrics" -Headers $headers
+Invoke-RestMethod -Uri "$baseUrl/api/jobs" -Headers $headers
+```
+
+Set `WORKFLOW_DB_PATH` locally to choose its SQLite database. The app serves the dashboard at `/` and authenticated operations endpoints under `/api/`. When `WORKFLOW_SCHEDULER_ENABLED=true`, scheduled outreach/reminder jobs use the local simulated channel; no customer messaging provider is configured.
 
 ## Local API run
 

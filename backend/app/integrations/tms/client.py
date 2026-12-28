@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from dotenv import load_dotenv
@@ -46,22 +46,54 @@ rate_limiter = None
 _journal = None
 _json_adapter = TypeAdapter(JsonValue)
 http_client = None
+_http_client_config = None
+
+
+class TMSConfigurationError(ValueError):
+    """TMS runtime configuration is missing or invalid."""
+
+
+def normalize_base_url(value: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise TMSConfigurationError("TMS_BASE_URL is required")
+    normalized = value.strip().rstrip("/")
+    parsed = urlsplit(normalized)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise TMSConfigurationError("TMS_BASE_URL must be an absolute http or https URL")
+    if parsed.username or parsed.password:
+        raise TMSConfigurationError("TMS_BASE_URL must not contain credentials")
+    return normalized
+
+
+def get_source_mode() -> str:
+    configured = os.getenv("TMS_SOURCE_MODE", "").strip().casefold()
+    if configured:
+        if configured not in {"live", "mock"}:
+            raise TMSConfigurationError("TMS_SOURCE_MODE must be 'live' or 'mock'")
+        return configured
+    return "live" if os.getenv("TMS_BASE_URL", "").strip() and os.getenv("TMS_API_KEY", "").strip() else "mock"
+
+
+def get_tms_config() -> tuple[str, str]:
+    base_url = normalize_base_url(os.getenv("TMS_BASE_URL", ""))
+    api_key = os.getenv("TMS_API_KEY", "").strip()
+    if not api_key:
+        raise TMSConfigurationError("TMS_API_KEY is required for live TMS access")
+    return base_url, api_key
 
 
 def _ensure_tms_config():
-    global BASE_URL, API_KEY, rate_limiter, http_client
-    BASE_URL = BASE_URL or os.getenv("TMS_BASE_URL")
-    API_KEY = API_KEY or os.getenv("TMS_API_KEY")
-    if not BASE_URL or not API_KEY:
-        raise ValueError("Missing TMS configuration")
-    if rate_limiter is None:
-        rate_limiter = rate_limiter_registry.get(API_KEY)
-    if http_client is None:
+    global BASE_URL, API_KEY, rate_limiter, http_client, _http_client_config
+    BASE_URL, API_KEY = get_tms_config()
+    config = (BASE_URL, API_KEY)
+    rate_limiter = rate_limiter_registry.get(API_KEY)
+    if http_client is None or _http_client_config != config:
         http_client = httpx.Client(
             base_url=BASE_URL,
             headers={"Authorization": f"Bearer {API_KEY}"},
             timeout=TIMEOUT,
         )
+        _http_client_config = config
 
 
 def is_retryable_error(error):
@@ -185,11 +217,10 @@ class TMSClient:
     """Isolated TMS client with caller-provided credentials and persistent write fencing."""
 
     def __init__(self, base_url: str, api_key: str, *, journal=None, http_client=None):
-        if not isinstance(base_url, str) or not base_url.strip():
-            raise ValueError("TMS base URL is required")
+        base_url = normalize_base_url(base_url)
         if not isinstance(api_key, str) or not api_key.strip():
             raise ValueError("TMS API key is required")
-        self.base_url = base_url.rstrip("/")
+        self.base_url = base_url
         self.api_key = api_key
         self.http_client = http_client or httpx.Client(
             base_url=self.base_url,
