@@ -5,7 +5,7 @@
 - Completed: TMS base URL/key are read on each request; URL/path joining is validated; sync traverses `next_page` for open and closed records without a page cap and DB idempotency remains in place. UI reports fetched/created/duplicate counts and displays actionable backend errors.
 - Verification: focused API/client tests passed (38); full suite passed (306 tests, 10 subtests); production React build passed; unit pagination retrieved 2,000 fake test records across 40 pages. No live sync or TMS write was attempted because `TMS_BASE_URL`/`TMS_API_KEY` are absent from environment and no `.env` exists.
 - `TMS_WRITES_ENABLED` still gates confirmed operator dispatch and simulated STOP opt-out writes only; it does not gate read-only `POST /api/sync`. `OPS_API_TOKEN` checks and evaluator router behavior remain unchanged.
-- User authorized pushing this task; commit/push status is pending.
+- User authorized pushing this task; implementation commit `84574c3a1fe67718b4a18d7fac668ff7751b2ed6` was pushed to `origin/main`.
 - The referenced `docs/source/tms_api_docs.html` and `docs/source/ORIGINAL_CHECKPOINT_TRACKER.md` are absent from this checkout; endpoint behavior is being constrained to the checked-in TMS client/schema/tests.
 
 ## Block 5 start - 2026-12-26
