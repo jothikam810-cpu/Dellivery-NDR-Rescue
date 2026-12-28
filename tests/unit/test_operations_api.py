@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app, get_agent, get_event_journal, get_store
@@ -272,6 +273,9 @@ def test_read_only_tms_sync_creates_cases_and_deduplicates(monkeypatch, tmp_path
     from pathlib import Path
     import backend.app.integrations.tms.pagination as pagination
 
+    monkeypatch.setenv("TMS_SOURCE_MODE", "live")
+    monkeypatch.setenv("TMS_BASE_URL", "https://tms.example.invalid")
+    monkeypatch.setenv("TMS_API_KEY", "synthetic-test-api-key")
     store = WorkflowStore(tmp_path / "api-sync.sqlite3")
     journal = IdempotencyJournal(tmp_path / "api-sync-events.sqlite3")
     fixture = json.loads((Path(__file__).parents[1] / "fixtures" / "tms_ndr_event.json").read_text())
@@ -288,6 +292,108 @@ def test_read_only_tms_sync_creates_cases_and_deduplicates(monkeypatch, tmp_path
         assert store.get_case("ndr-fixture-001") is not None
     finally:
         app.dependency_overrides.clear()
+
+
+def test_mock_tms_sync_populates_cases_metrics_and_jobs_idempotently(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPS_API_TOKEN", "test-placeholder-ops-token")
+    monkeypatch.setenv("TMS_SOURCE_MODE", "mock")
+    store = WorkflowStore(tmp_path / "mock-sync.sqlite3")
+    journal = IdempotencyJournal(tmp_path / "mock-sync-events.sqlite3")
+    app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[get_event_journal] = lambda: journal
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer test-placeholder-ops-token"}
+    try:
+        assert client.post("/api/sync").status_code == 401
+        first = client.post("/api/sync", headers=headers)
+        assert first.status_code == 200
+        assert first.json() == {"fetched": 5, "created": 5, "duplicates": 0}
+        assert len(client.get("/api/cases", headers=headers).json()) == 5
+        assert len(client.get("/api/jobs", headers=headers).json()) == 5
+        metrics = client.get("/api/metrics", headers=headers).json()
+        assert metrics["case_count"] == 5
+        assert metrics["pending_jobs"] == 5
+        assert metrics["source_mode"] == "mock"
+        assert store.get_case("mock-ndr-1002").brand == "Blue Oak"
+        assert store.get_case("mock-ndr-1002").language == "hi"
+
+        second = client.post("/api/sync", headers=headers)
+        assert second.status_code == 200
+        assert second.json() == {"fetched": 5, "created": 0, "duplicates": 5}
+        assert len(WorkflowStore(store.database_path).list_cases()) == 5
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize(
+    ("failure", "status_code", "error_code"),
+    [
+        ("http", 502, "tms_upstream_http_error"),
+        ("timeout", 503, "tms_timeout"),
+    ],
+)
+def test_live_tms_sync_returns_structured_upstream_errors(
+    monkeypatch, tmp_path, failure, status_code, error_code
+):
+    import httpx
+    import backend.app.integrations.tms.pagination as pagination
+
+    monkeypatch.setenv("OPS_API_TOKEN", "test-placeholder-ops-token")
+    monkeypatch.setenv("TMS_SOURCE_MODE", "live")
+    monkeypatch.setenv("TMS_BASE_URL", "https://tms.example.invalid/")
+    monkeypatch.setenv("TMS_API_KEY", "synthetic-test-api-key")
+    store = WorkflowStore(tmp_path / f"live-sync-{failure}.sqlite3")
+    app.dependency_overrides[get_store] = lambda: store
+    if failure == "http":
+        upstream = httpx.Response(
+            503,
+            request=httpx.Request("GET", "https://tms.example.invalid/v1/ndr"),
+        )
+        error = httpx.HTTPStatusError(
+            "upstream unavailable", request=upstream.request, response=upstream
+        )
+    else:
+        error = httpx.ReadTimeout("synthetic timeout")
+    def fail_sync(per_page):
+        raise error
+
+    monkeypatch.setattr(pagination, "get_all_ndr_events", fail_sync)
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/sync",
+            headers={"Authorization": "Bearer test-placeholder-ops-token"},
+        )
+        assert response.status_code == status_code
+        assert response.json()["detail"]["code"] == error_code
+        if failure == "http":
+            assert response.json()["detail"]["upstream_status"] == 503
+            assert response.json()["detail"]["reason"] == "Service Unavailable"
+        else:
+            assert response.json()["detail"]["reason"] == "ReadTimeout"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_live_tms_sync_rejects_invalid_runtime_configuration(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPS_API_TOKEN", "test-placeholder-ops-token")
+    monkeypatch.setenv("TMS_SOURCE_MODE", "live")
+    monkeypatch.setenv("TMS_BASE_URL", "ftp://tms.example.invalid")
+    monkeypatch.setenv("TMS_API_KEY", "synthetic-test-api-key")
+    app.dependency_overrides[get_store] = lambda: WorkflowStore(tmp_path / "bad-config.sqlite3")
+    client = TestClient(app)
+    try:
+        response = client.post(
+            "/api/sync",
+            headers={"Authorization": "Bearer test-placeholder-ops-token"},
+        )
+        assert response.status_code == 422
+        assert response.json()["detail"]["code"] == "invalid_tms_configuration"
+        assert "http or https" in response.json()["detail"]["message"]
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_customer_language_switch_is_persisted(tmp_path):
     store = WorkflowStore(tmp_path / "language-switch.sqlite3")
     store.ingest_case("ndr-language", "awb-language", "en")

@@ -1,0 +1,160 @@
+{
+  "description": "Synthetic demo-only NDR shipment data. No customer PII or live TMS records.",
+  "expected_metrics": {
+    "case_count": 5,
+    "open": 5,
+    "pending_jobs": 5
+  },
+  "expected_jobs": [
+    {
+      "kind": "outreach",
+      "state": "pending",
+      "due_at": "generated when each case is ingested"
+    }
+  ],
+  "shipments": [
+    {
+      "shipment_state": "NDR",
+      "events": [
+        {
+          "at": "2026-12-27T09:10:00+05:30",
+          "event": "out_for_delivery",
+          "detail": "Courier attempted delivery"
+        },
+        {
+          "at": "2026-12-27T11:25:00+05:30",
+          "event": "ndr_created",
+          "detail": "Customer unavailable"
+        }
+      ],
+      "ndr": {
+        "ndr_id": "mock-ndr-1001",
+        "awb": "DEMO-AWB-1001",
+        "brand": "Aster & Co",
+        "reason_code": "CUSTOMER_NOT_REACHABLE",
+        "courier_remark": "Customer unavailable",
+        "attempt_no": 1,
+        "attempted_at": "2026-12-27T11:25:00+05:30",
+        "payment_mode": "COD",
+        "cod_amount": 1499,
+        "customer": {"preferred_language": "en"},
+        "address": {"city": "Bengaluru", "pincode": "560038"},
+        "items": [{"sku": "DEMO-TEE-01", "name": "Demo cotton tee", "qty": 1}]
+      }
+    },
+    {
+      "shipment_state": "NDR",
+      "events": [
+        {
+          "at": "2026-12-27T10:00:00+05:30",
+          "event": "out_for_delivery",
+          "detail": "Courier attempted delivery"
+        },
+        {
+          "at": "2026-12-27T12:15:00+05:30",
+          "event": "ndr_created",
+          "detail": "Address needs clarification"
+        }
+      ],
+      "ndr": {
+        "ndr_id": "mock-ndr-1002",
+        "awb": "DEMO-AWB-1002",
+        "brand": "Blue Oak",
+        "reason_code": "ADDRESS_ISSUE",
+        "courier_remark": "Landmark required",
+        "attempt_no": 1,
+        "attempted_at": "2026-12-27T12:15:00+05:30",
+        "payment_mode": "PREPAID",
+        "customer": {"preferred_language": "hi"},
+        "address": {"city": "Jaipur", "pincode": "302017"},
+        "items": [{"sku": "DEMO-BAG-02", "name": "Demo travel bag", "qty": 1}]
+      }
+    },
+    {
+      "shipment_state": "NDR",
+      "events": [
+        {
+          "at": "2026-12-27T09:45:00+05:30",
+          "event": "out_for_delivery",
+          "detail": "Courier attempted delivery"
+        },
+        {
+          "at": "2026-12-27T13:05:00+05:30",
+          "event": "ndr_created",
+          "detail": "Customer requested later delivery"
+        }
+      ],
+      "ndr": {
+        "ndr_id": "mock-ndr-1003",
+        "awb": "DEMO-AWB-1003",
+        "brand": "Mango Leaf",
+        "reason_code": "FUTURE_DELIVERY_REQUESTED",
+        "courier_remark": "Reschedule requested",
+        "attempt_no": 1,
+        "attempted_at": "2026-12-27T13:05:00+05:30",
+        "payment_mode": "COD",
+        "cod_amount": 899,
+        "customer": {"preferred_language": "hinglish"},
+        "address": {"city": "Pune", "pincode": "411001"},
+        "items": [{"sku": "DEMO-HOME-03", "name": "Demo homeware set", "qty": 1}]
+      }
+    },
+    {
+      "shipment_state": "NDR",
+      "events": [
+        {
+          "at": "2026-12-27T10:30:00+05:30",
+          "event": "out_for_delivery",
+          "detail": "Courier attempted delivery"
+        },
+        {
+          "at": "2026-12-27T14:20:00+05:30",
+          "event": "ndr_created",
+          "detail": "Recipient unavailable"
+        }
+      ],
+      "ndr": {
+        "ndr_id": "mock-ndr-1004",
+        "awb": "DEMO-AWB-1004",
+        "brand": "Cedar House",
+        "reason_code": "CUSTOMER_UNAVAILABLE",
+        "courier_remark": "Recipient not available",
+        "attempt_no": 2,
+        "attempted_at": "2026-12-27T14:20:00+05:30",
+        "payment_mode": "PREPAID",
+        "customer": {"preferred_language": "ta"},
+        "address": {"city": "Chennai", "pincode": "600028"},
+        "items": [{"sku": "DEMO-LAMP-04", "name": "Demo table lamp", "qty": 1}]
+      }
+    },
+    {
+      "shipment_state": "NDR",
+      "events": [
+        {
+          "at": "2026-12-27T11:10:00+05:30",
+          "event": "out_for_delivery",
+          "detail": "Courier attempted delivery"
+        },
+        {
+          "at": "2026-12-27T15:40:00+05:30",
+          "event": "ndr_created",
+          "detail": "COD amount unavailable"
+        }
+      ],
+      "ndr": {
+        "ndr_id": "mock-ndr-1005",
+        "awb": "DEMO-AWB-1005",
+        "brand": "Riverstone",
+        "reason_code": "COD_NOT_READY",
+        "courier_remark": "Customer unavailable with COD",
+        "attempt_no": 1,
+        "attempted_at": "2026-12-27T15:40:00+05:30",
+        "payment_mode": "COD",
+        "cod_amount": 2199,
+        "customer": {"preferred_language": "en"},
+        "address": {"city": "Hyderabad", "pincode": "500081"},
+        "items": [{"sku": "DEMO-SKIN-05", "name": "Demo skincare kit", "qty": 1}]
+      }
+    }
+  ]
+}
