@@ -1,12 +1,5 @@
 # Continuous handoff
 
-## TMS sync reliability batch start - 2026-12-28
-- Making TMS environment configuration dynamic, adding authenticated mock-fixture sync and structured upstream errors, and documenting Railway/local verification.
-- Preserve existing read-only sync behavior, operator authentication, TMS write gate, and current regression tests.
-- Completed: request-time TMS URL/key/source-mode resolution, URL validation, synthetic deterministic mock NDR sync, idempotent case/job persistence, structured live-upstream failures, and dashboard source-mode/error visibility. Write gate remains unchanged.
-- Verification: requested operations/write suite 37 passed; full suite 305 passed with 10 subtests; frontend build succeeded (Vite reports the existing large-chunk advisory).
-- Local Uvicorn/curl smoke check: mock sync created 5 cases/jobs, metrics reported 5 cases and `source_mode=mock`, `/ui/` returned 200, and unauthenticated sync returned 401. Railway settings/smoke commands are documented; no Railway deployment was performed.
-
 ## Block 5 start - 2026-12-26
 - Wiring per-brand configuration into live replies/escalation and rescue economics into operations metrics/dashboard.
 - Completed: brand-aware live reply drafts/reminders, cost-per-rescue operations metric/dashboard KPI, and React zero-filter-result messaging.
