@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hmac
 import hashlib
-import json
 import os
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -16,8 +15,6 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from dotenv import load_dotenv
-import httpx
-from pydantic import ValidationError
 
 from backend.app.workflow.store import WorkflowStore
 from backend.app.workflow.scheduler import WorkflowScheduler
@@ -536,74 +533,16 @@ def sync_from_tms(
     store: WorkflowStore = Depends(get_store),
     journal: IdempotencyJournal = Depends(get_event_journal),
 ):
+    from backend.app.integrations.tms.pagination import get_all_ndr_events
+
     try:
-        from backend.app.integrations.tms import client as tms
-
-        source_mode = tms.get_source_mode()
-        if source_mode == "mock":
-            fixture_path = Path(__file__).resolve().parent / "integrations" / "tms" / "mock_ndr_events.json"
-            fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
-            records = [shipment["ndr"] for shipment in fixture["shipments"]]
-            fetch_all = lambda: records
-        else:
-            tms.get_tms_config()
-            from backend.app.integrations.tms.pagination import get_all_ndr_events
-
-            fetch_all = lambda: get_all_ndr_events(per_page=50)
         return sync_ndr_records(
-            fetch_all,
+            lambda: get_all_ndr_events(per_page=50),
             store=store,
             journal=journal,
         )
-    except tms.TMSConfigurationError as error:
-        raise HTTPException(
-            status_code=422,
-            detail={"code": "invalid_tms_configuration", "message": str(error)},
-        ) from error
-    except httpx.HTTPStatusError as error:
-        status = error.response.status_code
-        reason = error.response.reason_phrase or "Upstream returned an error"
-        raise HTTPException(
-            status_code=502,
-            detail={
-                "code": "tms_upstream_http_error",
-                "message": f"TMS returned HTTP {status}: {reason}",
-                "upstream_status": status,
-                "reason": reason,
-            },
-        ) from error
-    except httpx.TimeoutException as error:
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "tms_timeout",
-                "message": "TMS did not respond before the request timed out",
-                "reason": type(error).__name__,
-            },
-        ) from error
-    except httpx.TransportError as error:
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "tms_unreachable",
-                "message": "TMS could not be reached",
-                "reason": type(error).__name__,
-            },
-        ) from error
-    except (ValidationError, KeyError, json.JSONDecodeError) as error:
-        raise HTTPException(
-            status_code=502,
-            detail={
-                "code": "invalid_tms_response",
-                "message": "TMS sync data did not match the expected NDR format",
-                "reason": type(error).__name__,
-            },
-        ) from error
     except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail={"code": "tms_sync_failed", "message": "TMS sync failed", "reason": type(error).__name__},
-        ) from error
+        raise HTTPException(status_code=503, detail=f"TMS sync failed: {type(error).__name__}")
 
 
 @app.get("/api/metrics")
@@ -611,16 +550,7 @@ def metrics(
     _: None = Depends(require_operator),
     store: WorkflowStore = Depends(get_store),
 ):
-    result = store.operations_metrics()
-    from backend.app.integrations.tms.client import get_source_mode
-    try:
-        result["source_mode"] = get_source_mode()
-    except ValueError as error:
-        raise HTTPException(
-            status_code=422,
-            detail={"code": "invalid_tms_configuration", "message": str(error)},
-        ) from error
-    return result
+    return store.operations_metrics()
 
 
 @app.post("/api/cases/{ndr_id}/refresh-shipment")

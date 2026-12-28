@@ -47,9 +47,6 @@ const pretty = x => (x == null ? 'Not measured' : String(x))
 const time = x => (x ? new Date(x).toLocaleString() : DASH)
 const formatErrorDetail = data => {
   if (typeof data?.detail === 'string') return data.detail
-  if (data?.detail && typeof data.detail === 'object' && !Array.isArray(data.detail)) {
-    return data.detail.message || JSON.stringify(data.detail)
-  }
   if (Array.isArray(data?.detail)) {
     return data.detail.map(item => item?.msg || JSON.stringify(item)).join('; ')
   }
@@ -371,11 +368,6 @@ function App() {
             >
               <Truck size={16} /> Sync TMS
             </button>
-            {metrics?.source_mode && (
-              <span className="text-xs font-medium text-slate-600" role="status">
-                Sync source: {metrics.source_mode === 'mock' ? 'mock demo data' : 'live TMS'}
-              </span>
-            )}
           </form>
           {error && (
             <div
