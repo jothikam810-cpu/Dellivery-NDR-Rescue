@@ -59,7 +59,53 @@ def test_client_uses_registry_limiter_for_configured_key():
     assert client.rate_limiter is client.rate_limiter_registry.get(client.API_KEY)
 
 
+def test_runtime_tms_configuration_is_read_again_and_normalized(monkeypatch):
+    monkeypatch.setenv("TMS_BASE_URL", "  https://first.tms.invalid///  ")
+    monkeypatch.setenv("TMS_API_KEY", " first-key ")
+    monkeypatch.setenv("TMS_TIMEOUT_SECONDS", "22")
+    client._ensure_tms_config()
+    first_client = client.http_client
+    assert str(first_client.base_url) == "https://first.tms.invalid/"
+    assert first_client.headers["Authorization"] == "Bearer first-key"
+    assert first_client.timeout.read == 22
+
+    monkeypatch.setenv("TMS_BASE_URL", "https://second.tms.invalid")
+    monkeypatch.setenv("TMS_API_KEY", "second-key")
+    client._ensure_tms_config()
+
+    assert client.http_client is not first_client
+    assert first_client.is_closed
+    assert client.http_client.headers["Authorization"] == "Bearer second-key"
+    client.http_client.close()
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    ["", "ftp://tms.invalid", "https:///missing-host", "https://tms.invalid:bad"],
+)
+def test_runtime_tms_configuration_rejects_invalid_base_url(monkeypatch, base_url):
+    monkeypatch.setenv("TMS_BASE_URL", base_url)
+    monkeypatch.setenv("TMS_API_KEY", "placeholder")
+
+    with pytest.raises(client.TMSConfigurationError, match="TMS_BASE_URL"):
+        client._ensure_tms_config()
+
+
+def test_missing_tms_api_key_reports_environment_variable(monkeypatch):
+    monkeypatch.setenv("TMS_BASE_URL", "https://tms.invalid")
+    monkeypatch.delenv("TMS_API_KEY", raising=False)
+
+    with pytest.raises(client.TMSConfigurationError, match="TMS_API_KEY"):
+        client._ensure_tms_config()
+
+
+def test_tms_base_path_is_preserved_when_joining_endpoint():
+    assert client._endpoint_path("/v1/ndr", "https://tms.invalid/tms/") == "v1/ndr"
+    assert client._endpoint_path("/v1/ndr", "https://tms.invalid") == "/v1/ndr"
+
+
 def test_get_shipment_and_pincode_validate_only_documented_json_shapes(monkeypatch):
+    client._ensure_tms_config()
     stub = StubHttpClient(
         [
             response(200, fixture_json("tms_shipment.json")),

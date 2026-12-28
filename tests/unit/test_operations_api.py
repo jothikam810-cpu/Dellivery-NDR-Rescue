@@ -1,3 +1,4 @@
+import httpx
 from fastapi.testclient import TestClient
 
 from backend.app.main import app, get_agent, get_event_journal, get_store
@@ -286,6 +287,39 @@ def test_read_only_tms_sync_creates_cases_and_deduplicates(monkeypatch, tmp_path
         assert first == {"fetched": 1, "created": 1, "duplicates": 0}
         assert second == {"fetched": 1, "created": 0, "duplicates": 1}
         assert store.get_case("ndr-fixture-001") is not None
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_tms_sync_returns_actionable_redacted_upstream_error(monkeypatch, tmp_path):
+    import backend.app.integrations.tms.pagination as pagination
+
+    store = WorkflowStore(tmp_path / "api-sync-error.sqlite3")
+    journal = IdempotencyJournal(tmp_path / "api-sync-error-events.sqlite3")
+    response = httpx.Response(
+        503,
+        text="Bearer test-placeholder-key gateway failure for customer@example.com",
+        request=httpx.Request("GET", "https://tms.invalid/v1/ndr"),
+    )
+    error = httpx.HTTPStatusError("upstream failure", request=response.request, response=response)
+
+    def fail_sync(per_page):
+        raise error
+
+    monkeypatch.setattr(pagination, "get_all_ndr_events", fail_sync)
+    app.dependency_overrides[get_store] = lambda: store
+    app.dependency_overrides[get_event_journal] = lambda: journal
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer test-placeholder-ops-token"}
+    try:
+        result = client.post("/api/sync", headers=headers)
+        assert result.status_code == 503
+        detail = result.json()["detail"]
+        assert "HTTP 503" in detail
+        assert "sandbox availability" in detail
+        assert "Bearer test-placeholder-key" not in detail
+        assert "customer@example.com" not in detail
+        assert "[REDACTED_EMAIL]" in detail
     finally:
         app.dependency_overrides.clear()
 def test_customer_language_switch_is_persisted(tmp_path):

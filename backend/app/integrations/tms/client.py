@@ -1,10 +1,11 @@
+import math
 import os
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 from dotenv import load_dotenv
@@ -39,29 +40,82 @@ load_dotenv()
 BASE_URL = os.getenv("TMS_BASE_URL")
 API_KEY = os.getenv("TMS_API_KEY")
 RATE_LIMIT = int(os.getenv("TMS_RATE_LIMIT", "30"))
-TIMEOUT = float(os.getenv("TMS_TIMEOUT_SECONDS", "15"))
+TIMEOUT = 30.0
 MAX_ATTEMPTS = int(os.getenv("TMS_MAX_RETRIES", "5"))
 rate_limiter_registry = RateLimiterRegistry(RATE_LIMIT)
 rate_limiter = None
 _journal = None
 _json_adapter = TypeAdapter(JsonValue)
 http_client = None
+_managed_http_client = None
+_http_client_config = None
+
+
+class TMSConfigurationError(ValueError):
+    """TMS runtime configuration is missing or invalid."""
+
+
+def _normalize_base_url(value: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise TMSConfigurationError("Missing required environment variable: TMS_BASE_URL")
+    candidate = value.strip()
+    try:
+        parsed = urlsplit(candidate)
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+            or any(character.isspace() for character in candidate)
+        ):
+            raise ValueError
+        parsed.port
+    except ValueError as error:
+        raise TMSConfigurationError(
+            "TMS_BASE_URL must be an absolute http(s) URL with a valid host and port"
+        ) from error
+    normalized = parsed.geturl().rstrip("/")
+    return normalized + "/" if parsed.path else normalized
+
+
+def _runtime_timeout() -> float:
+    value = os.getenv("TMS_TIMEOUT_SECONDS", "30").strip()
+    try:
+        timeout = float(value)
+    except ValueError as error:
+        raise TMSConfigurationError("TMS_TIMEOUT_SECONDS must be a positive number") from error
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise TMSConfigurationError("TMS_TIMEOUT_SECONDS must be a positive number")
+    return timeout
 
 
 def _ensure_tms_config():
-    global BASE_URL, API_KEY, rate_limiter, http_client
-    BASE_URL = BASE_URL or os.getenv("TMS_BASE_URL")
-    API_KEY = API_KEY or os.getenv("TMS_API_KEY")
-    if not BASE_URL or not API_KEY:
-        raise ValueError("Missing TMS configuration")
-    if rate_limiter is None:
-        rate_limiter = rate_limiter_registry.get(API_KEY)
-    if http_client is None:
+    global BASE_URL, API_KEY, TIMEOUT, rate_limiter, http_client
+    global _managed_http_client, _http_client_config
+    BASE_URL = _normalize_base_url(os.getenv("TMS_BASE_URL", ""))
+    API_KEY = os.getenv("TMS_API_KEY", "").strip()
+    if not API_KEY:
+        raise TMSConfigurationError("Missing required environment variable: TMS_API_KEY")
+    timeout = _runtime_timeout()
+    TIMEOUT = timeout
+    config = (BASE_URL, API_KEY, timeout)
+    rate_limiter = rate_limiter_registry.get(API_KEY)
+    if _http_client_config != config:
+        if http_client is _managed_http_client and _managed_http_client is not None:
+            _managed_http_client.close()
         http_client = httpx.Client(
             base_url=BASE_URL,
             headers={"Authorization": f"Bearer {API_KEY}"},
-            timeout=TIMEOUT,
+            timeout=timeout,
         )
+        _managed_http_client = http_client
+        _http_client_config = config
+
+
+def _endpoint_path(path: str, base_url: str) -> str:
+    return path.lstrip("/") if urlsplit(base_url).path else path
 
 
 def is_retryable_error(error):
@@ -134,7 +188,7 @@ def request(method, path, **kwargs):
     rate_limiter.acquire()
     response = http_client.request(
         method,
-        path,
+        _endpoint_path(path, BASE_URL),
         **kwargs
     )
     response.raise_for_status()
@@ -153,7 +207,7 @@ def _send_write(path, payload, idempotency_key):
     rate_limiter.acquire()
     response = http_client.request(
         "POST",
-        path,
+        _endpoint_path(path, BASE_URL),
         json=payload,
         headers={"Idempotency-Key": idempotency_key},
     )
@@ -185,18 +239,17 @@ class TMSClient:
     """Isolated TMS client with caller-provided credentials and persistent write fencing."""
 
     def __init__(self, base_url: str, api_key: str, *, journal=None, http_client=None):
-        if not isinstance(base_url, str) or not base_url.strip():
-            raise ValueError("TMS base URL is required")
+        base_url = _normalize_base_url(base_url)
         if not isinstance(api_key, str) or not api_key.strip():
             raise ValueError("TMS API key is required")
-        self.base_url = base_url.rstrip("/")
-        self.api_key = api_key
+        self.base_url = base_url
+        self.api_key = api_key.strip()
         self.http_client = http_client or httpx.Client(
             base_url=self.base_url,
-            headers={"Authorization": f"Bearer {api_key}"},
-            timeout=TIMEOUT,
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            timeout=_runtime_timeout(),
         )
-        self.rate_limiter = rate_limiter_registry.get(api_key)
+        self.rate_limiter = rate_limiter_registry.get(self.api_key)
         if journal is not None:
             self.journal = journal
         else:
@@ -208,7 +261,9 @@ class TMSClient:
         for attempt in range(MAX_ATTEMPTS):
             self.rate_limiter.acquire()
             try:
-                response = self.http_client.request(method, path, **kwargs)
+                response = self.http_client.request(
+                    method, _endpoint_path(path, self.base_url), **kwargs
+                )
                 response.raise_for_status()
                 return response.json()
             except httpx.TransportError as error:
@@ -280,7 +335,7 @@ class TMSClient:
                 try:
                     response = self.http_client.request(
                         "POST",
-                        path,
+                        _endpoint_path(path, self.base_url),
                         json=payload,
                         headers={"Idempotency-Key": idempotency_key},
                     )

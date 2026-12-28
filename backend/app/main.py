@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hmac
 import hashlib
+import json
 import os
+import re
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -13,7 +15,8 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, ConfigDict, Field
+import httpx
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from dotenv import load_dotenv
 
 from backend.app.workflow.store import WorkflowStore
@@ -542,7 +545,51 @@ def sync_from_tms(
             journal=journal,
         )
     except Exception as error:
-        raise HTTPException(status_code=503, detail=f"TMS sync failed: {type(error).__name__}")
+        raise HTTPException(status_code=503, detail=_sync_failure_message(error)) from error
+
+
+def _sync_failure_message(error: Exception) -> str:
+    from backend.app.integrations.tms.client import TMSConfigurationError
+
+    if isinstance(error, TMSConfigurationError):
+        return str(error)
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        advice = {
+            401: "Check TMS_API_KEY and the sandbox authorization.",
+            403: "Check that TMS_API_KEY is authorized for sandbox reads.",
+            404: "Check TMS_BASE_URL; the documented NDR endpoint is /v1/ndr.",
+            429: "Reduce TMS_RATE_LIMIT or wait for the sandbox rate limit to reset.",
+        }.get(status, "Check sandbox availability and retry.")
+        snippet = error.response.text
+        api_key = os.getenv("TMS_API_KEY", "").strip()
+        if api_key:
+            snippet = snippet.replace(api_key, "[REDACTED]")
+        snippet = re.sub(r"(?i)\bBearer\s+\S+", "Bearer [REDACTED]", snippet)
+        snippet = re.sub(
+            r"(?i)(api[_ -]?key|token|authorization)([\"']?\s*[:=]\s*[\"']?)[^\"'\s,}]+",
+            r"\1\2[REDACTED]",
+            snippet,
+        )
+        snippet = re.sub(
+            r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
+            "[REDACTED_EMAIL]",
+            snippet,
+            flags=re.IGNORECASE,
+        )
+        snippet = re.sub(r"(?<!\d)\+?\d[\d ().-]{7,}\d(?!\d)", "[REDACTED_PHONE]", snippet)
+        snippet = " ".join(snippet.split())[:240]
+        detail = f"TMS returned HTTP {status}. {advice}"
+        return f"{detail} Upstream response: {snippet}" if snippet else detail
+    if isinstance(error, httpx.TimeoutException):
+        return "TMS request timed out. Increase TMS_TIMEOUT_SECONDS or check sandbox availability."
+    if isinstance(error, httpx.RequestError):
+        return "Could not connect to TMS. Verify TMS_BASE_URL and sandbox network access."
+    if isinstance(error, (ValidationError, json.JSONDecodeError)):
+        return "TMS response did not match the documented NDR schema (data and next_page)."
+    if isinstance(error, RuntimeError) and "pagination" in str(error).casefold():
+        return f"TMS pagination failed: {error}"
+    return f"TMS sync failed during ingestion ({type(error).__name__})."
 
 
 @app.get("/api/metrics")

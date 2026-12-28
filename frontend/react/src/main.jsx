@@ -360,7 +360,15 @@ function App() {
                   async () => {
                     const r = await api('/api/sync', 'POST')
                     await load(0)
-                    setNotice('Imported ' + (r?.created ?? 0) + ' new cases from TMS')
+                    setNotice(
+                      'TMS sync complete: ' +
+                        (r?.fetched ?? 0) +
+                        ' fetched, ' +
+                        (r?.created ?? 0) +
+                        ' created, ' +
+                        (r?.duplicates ?? 0) +
+                        ' duplicates'
+                    )
                   },
                   { label: 'Syncing TMS' + ELLIPSIS }
                 )
